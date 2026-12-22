@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anemoia · Soft Focus</title>
+<!-- ════════════════════════════════════════════════════════════════════════
+     ANEMOIA · SOFT FOCUS (personal practice — sheeren-tools.css)
+     One job: make a photo look analog-soft. No warps, no flow fields.
+       1. LENS   real defocus: a disc ("bokeh") gather in linear light, so bright
+                 points open into soft discs like an out-of-focus lens; optional
+                 gentle motion smear.
+       2. GLOW   diffusion filter: bloom + red halation around highlights, mist.
+       3. FILM   fade, warmth, saturation, vignette, slight colour fringing.
+       4. GRIT   grain at full output resolution (clumped, strongest in the
+                 midtones), dust specks and a paper/print texture.
+     The image is blurry, the surface is sharp: grain is never blurred.
+     All lengths are in base px (short side = 1080), so exports at any size
+     look the same as the preview.
+     ════════════════════════════════════════════════════════════════════════ -->
+<link rel="stylesheet" href="../../shared/sheeren-tools.css"/>
+<link rel="stylesheet" href="../anemoia.css"/>
+<style>
+  .hty-frame { background: #121212; overflow: hidden; }
+  #gl { display: block; width: 100%; height: 100%; }
+  .sf-drop { position: absolute; inset: 14px; border: 1.5px dashed var(--ink); border-radius: 16px; display: grid; place-items: center; background: rgba(230,230,227,.82); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 5; }
+  .sf-drop.show { opacity: 1; }
+  .sf-thumb { width: 54px; height: 54px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--field) center/cover no-repeat; flex-shrink: 0; }
+  .sf-src { display: flex; gap: 10px; align-items: center; }
+  .sf-src .col { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+  .sf-src .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hty .switch .name { cursor: pointer; }
+  .sf-err { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 40px; font-size: 13px; color: var(--ink-2); }
+</style>
+</head>
+<body class="hty" data-anemoia="softfocus">
+  <div class="hty-stage" id="stage">
+    <div class="hty-tele">
+      <div class="read"><span class="lbl">Look</span><b id="tLook">Soft club</b></div>
+      <div class="read"><span class="lbl">Frame</span><b id="tSize">—</b></div>
+      <div style="display:flex;align-items:center;gap:6px;"><span class="hty-live"></span><span class="lbl">Live</span></div>
+    </div>
+    <div class="hty-canvas"><div class="hty-frame" id="frame"><canvas id="gl"></canvas></div></div>
+    <div class="sf-drop" id="drop"><div><div class="name">Drop an image</div></div></div>
+    <div class="sf-err" id="err">This tool needs WebGL2. Open it in a current Chrome, Safari or Firefox.</div>
+  </div>
+
+  <div class="hty-dock">
+    <div class="hty-rail">
+      <button class="tab active" data-tab="look">Look</button><button class="tab" data-tab="lens">Lens</button>
+      <button class="tab" data-tab="film">Film</button><button class="tab" data-tab="out">Output</button>
+      <div class="sp"></div>
+      <div class="hty-zoom">
+        <button class="vbtn" data-zoom="out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+        <b data-zoom-level>100%</b>
+        <button class="vbtn" data-zoom="in" title="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="vbtn" data-zoom="reset" title="Fit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      </div>
+    </div>
+    <div class="hty-panel"><div class="hty-panel-inner">
+      <div class="panel-grid" data-tab-panel="look" id="pLook"></div>
+      <div class="panel-grid" data-tab-panel="lens" id="pLens" style="display:none"></div>
+      <div class="panel-grid" data-tab-panel="film" id="pFilm" style="display:none"></div>
+      <div class="panel-grid" data-tab-panel="out" id="pOut" style="display:none"></div>
+    </div></div>
+    <div class="hty-main">
+      <div class="hty-chip"><div class="nm">Anemoia</div><div class="lbl">Soft focus</div></div>
+      <div class="an-actions">
+        <button class="icon-btn" id="loadBtn" title="Load image (or drop / paste)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L5 20"/></svg></button>
+        <button class="icon-btn" id="compare" title="Hold to see the original (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><rect x="3" y="5" width="18" height="14" rx="2"/></svg></button>
+        <button class="btn" id="exportBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>Export</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden/>
+
+<script src="../../shared/tool-ui.js"></script>
+<script src="../anemoia.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const toast = m => window.ANEMOIA && ANEMOIA.toast(m);
+
+/* ───────── settings ───────── */
+const R = (k, l, d, min, max, st) => ({ k, t: 'r', l, d, min, max, st }), SW = (k, l, d) => ({ k, t: 'b', l, d }), SEL = (k, l, d, o) => ({ k, t: 's', l, d, o }), COL = (k, l, d) => ({ k, t: 'c', l, d });
+const GROUPS = {
+  lens: [
+    ['Defocus', [R('defocus', 'Blur', .35, 0, 1, .005), R('bokeh', 'Bokeh (highlights open into discs)', .6, 0, 1, .01), R('edge', 'Disc edge', .35, 0, 1, .01)],
+      'A real lens blur: every point spreads into a disc. Bokeh lets bright lights bloom into soft round discs.'],
+    ['Motion smear', [R('smear', 'Smear', 0, 0, 1, .005), R('angle', 'Angle °', 0, -90, 90, 1)], 'A gentle camera shake in one direction. Keep it low for the analog look.'],
+    ['Glow', [R('glow', 'Diffusion glow', .35, 0, 1, .01), R('halation', 'Halation (red edge on highlights)', .2, 0, 1, .01), R('mist', 'Mist', .12, 0, 1, .01)],
+      'Like a diffusion filter or an old lens: light leaks softly around bright areas.'],
+  ],
+  film: [
+    ['Grain', [R('grain', 'Grain', .35, 0, 1, .01), R('grainSize', 'Grain size', 1.2, .5, 4, .05), R('grainColor', 'Colour grain', .25, 0, 1, .01)],
+      'Rendered at full output resolution, strongest in the midtones, never blurred.'],
+    ['Grit', [R('dust', 'Dust & specks', .15, 0, 1, .01), R('paper', 'Paper / print texture', .12, 0, 1, .01)]],
+    ['Tone', [R('fade', 'Fade (lifted blacks)', .15, 0, 1, .01), R('contrast', 'Contrast', 0, -1, 1, .01), R('sat', 'Saturation', -.1, -1, 1, .01),
+      R('warmth', 'Warmth', .2, -1, 1, .01), R('vignette', 'Vignette', .25, 0, 1, .01), R('fringe', 'Colour fringing', .15, 0, 1, .01)]],
+  ],
+  out: [
+    ['Frame', [SEL('aspect', 'Crop', 'image', [['image', 'As the image'], ['1:1', '1:1'], ['4:5', '4:5'], ['3:4', '3:4'], ['9:16', '9:16'], ['16:9', '16:9']]),
+      R('focusX', 'Crop position x', .5, 0, 1, .005), R('focusY', 'Crop position y', .5, 0, 1, .005)]],
+    ['Export', [SEL('scale', 'Size', '2', [['1', 'Short side 1080 px'], ['2', 'Short side 2160 px'], ['3', 'Short side 3240 px'], ['src', 'Original image size']]),
+      SEL('fmt', 'Format', 'png', [['png', 'PNG'], ['jpg', 'JPG · 95']]), R('seed', 'Grain seed', 7, 1, 999, 1)],
+      'Grain and dust render at the export size, so large exports stay crisp underneath the blur.'],
+  ],
+};
+const SPECS = Object.values(GROUPS).flat().flatMap(g => g[1]), SPEC = Object.fromEntries(SPECS.map(s => [s.k, s]));
+const DEFAULTS = Object.fromEntries(SPECS.map(s => [s.k, s.d]));
+const LOOK_KEYS = ['defocus', 'bokeh', 'edge', 'smear', 'angle', 'glow', 'halation', 'mist', 'grain', 'grainSize', 'grainColor', 'dust', 'paper', 'fade', 'contrast', 'sat', 'warmth', 'vignette', 'fringe'];
+const LOOKS = {
+  'Soft club':     { defocus: .35, bokeh: .6, edge: .35, smear: 0, glow: .35, halation: .2, mist: .12, grain: .35, grainSize: 1.2, grainColor: .25, dust: .15, paper: .12, fade: .15, contrast: 0, sat: -.1, warmth: .2, vignette: .25, fringe: .15 },
+  'Clean defocus': { defocus: .5, bokeh: .8, edge: .5, smear: 0, glow: .1, halation: 0, mist: 0, grain: .12, grainSize: 1, grainColor: .1, dust: 0, paper: 0, fade: 0, contrast: 0, sat: 0, warmth: 0, vignette: 0, fringe: 0 },
+  'Night bus':     { defocus: .25, bokeh: .7, edge: .3, smear: .45, angle: 0, glow: .5, halation: .45, mist: .2, grain: .45, grainSize: 1.3, grainColor: .35, dust: .1, paper: 0, fade: .2, contrast: .1, sat: .05, warmth: .1, vignette: .35, fringe: .3 },
+  'Sleeve scan':   { defocus: .18, bokeh: .4, edge: .3, smear: 0, glow: .2, halation: .1, mist: .1, grain: .55, grainSize: 1.7, grainColor: .15, dust: .4, paper: .35, fade: .3, contrast: -.1, sat: -.3, warmth: .35, vignette: .2, fringe: .1 },
+  'Haze':          { defocus: .6, bokeh: .5, edge: .2, smear: .1, angle: 20, glow: .6, halation: .25, mist: .45, grain: .3, grainSize: 1.4, grainColor: .2, dust: .05, paper: .05, fade: .35, contrast: -.2, sat: -.2, warmth: .15, vignette: .3, fringe: .2 },
+  'Disposable':    { defocus: .12, bokeh: .5, edge: .4, smear: .08, angle: -12, glow: .3, halation: .35, mist: .05, grain: .6, grainSize: 1.5, grainColor: .45, dust: .2, paper: .05, fade: .1, contrast: .2, sat: .15, warmth: .3, vignette: .45, fringe: .35 },
+};
+let P = { ...DEFAULTS, ...LOOKS['Soft club'] }, lookName = 'Soft club';
+try { const s = JSON.parse(localStorage.getItem('anemoia-soft-focus') || 'null'); if (s && s.P) { P = { ...P, ...s.P }; lookName = s.lookName || lookName; } } catch (e) {}
+const save = () => { try { localStorage.setItem('anemoia-soft-focus', JSON.stringify({ P, lookName })); } catch (e) {} };
+const MINE = { get: () => { try { return JSON.parse(localStorage.getItem('anemoia-soft-focus-looks') || '[]'); } catch (e) { return []; } },
+               put: v => { try { localStorage.setItem('anemoia-soft-focus-looks', JSON.stringify(v)); } catch (e) {} } };
+
+/* ───────── WebGL ───────── */
+const cv = $('#gl'), gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: false, alpha: false });
+if (!gl) { $('#err').style.display = 'grid'; throw new Error('no webgl2'); }
+const FLOAT = !!gl.getExtension('EXT_color_buffer_float');
+const MAXTEX = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+const VERT = `#version 300 es
+in vec2 p; out vec2 uv; void main(){ uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }`;
+const HEAD = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o;
+float luma(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
+// 1 · source → linear light, cropped to the frame
+const FS_PREP = HEAD + `
+uniform sampler2D src; uniform vec4 crop;   // xy offset, zw scale in source uv
+void main(){ vec3 c = texture(src, crop.xy + uv * crop.zw).rgb; o = vec4(pow(c, vec3(2.2)), 1.); }`;
+// 2 · lens defocus: golden-angle disc gather, highlights weighted up so they open into discs
+const FS_DEFOCUS = HEAD + `
+uniform sampler2D tex; uniform vec2 res; uniform float rad, boost, edge;
+void main(){
+  if (rad < .5) { o = texture(tex, uv); return; }
+  const int N = 160; const float GA = 2.39996323;
+  float lod = max(0., log2(rad * 2.2 / sqrt(float(N))));
+  vec3 acc = vec3(0.); float ws = 0.;
+  for (int i = 0; i < N; i++) {
+    float f = (float(i) + .5) / float(N), r = sqrt(f), a = float(i) * GA;
+    vec3 c = textureLod(tex, uv + vec2(cos(a), sin(a)) * r * rad / res, lod).rgb;
+    float w = 1. + boost * 18. * pow(clamp(luma(c), 0., 4.), 2.);       // bright points dominate → bokeh discs
+    w *= mix(1., .55 + .9 * r, edge);                                    // brighter rim, like real lens bokeh
+    acc += c * w; ws += w;
+  }
+  o = vec4(acc / ws, 1.);
+}`;
+// 3 · motion smear (line blur)
+const FS_SMEAR = HEAD + `
+uniform sampler2D tex; uniform vec2 res, dir; uniform float len;
+void main(){
+  if (len < .5) { o = texture(tex, uv); return; }
+  const int N = 40; vec3 acc = vec3(0.); float ws = 0.;
+  float lod = max(0., log2(len * 1.5 / float(N)));
+  for (int i = 0; i < N; i++) { float t = (float(i) + .5) / float(N) - .5, w = 1. - abs(t) * 1.2;
+    acc += textureLod(tex, uv + dir * t * len / res, lod).rgb * w; ws += w; }
+  o = vec4(acc / ws, 1.);
+}`;
+// 4 · finish at full output resolution: glow, mist, tone, fringe, vignette, then grain / dust / paper (never blurred)
+const FS_FINISH = HEAD + `
+uniform sampler2D blur, sharp; uniform vec2 res; uniform float U, seed, mixBlur;
+uniform float glow, halation, mist, fade, contrast, sat, warmth, vignette, fringe, grain, gsize, gcolor, dust, paper, showSrc;
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
+void main(){
+  vec2 px = gl_FragCoord.xy, bp = px / U;                                   // bp = base px (short side 1080)
+  if (showSrc > .5) { o = vec4(pow(texture(sharp, uv).rgb, vec3(1. / 2.2)), 1.); return; }
+  vec2 d = (uv - .5); float fr = fringe * .004;
+  vec3 b = vec3(texture(blur, uv + d * fr).r, texture(blur, uv).g, texture(blur, uv - d * fr).b);
+  vec3 c = mix(texture(sharp, uv).rgb, b, mixBlur);
+  // glow: wide soft light from the blurred image's mip chain
+  vec3 bl = textureLod(blur, uv, 3.).rgb * .2 + textureLod(blur, uv, 5.).rgb * .35 + textureLod(blur, uv, 7.).rgb * .45;
+  vec3 hi = max(bl - .35, 0.);
+  c += bl * glow * .55 + hi * glow * .9;
+  c += hi * halation * vec3(1.2, .38, .16) * 1.6;
+  c = mix(c, textureLod(blur, uv, 8.).rgb * .9 + .06, mist * .7);
+  // tone (display space)
+  c = pow(max(c, 0.), vec3(1. / 2.2));
+  c = (c - .5) * (1. + contrast * .6) + .5;
+  float l = luma(c); c = mix(vec3(l), c, 1. + sat);
+  c *= vec3(1. + warmth * .07, 1. + warmth * .01, 1. - warmth * .09);
+  c = c * (1. - fade * .22) + fade * vec3(.13, .12, .115);
+  float v = length(d * vec2(res.x / res.y, 1.)) / .75; c *= 1. - vignette * .55 * smoothstep(.35, 1.15, v);
+  // paper / print texture
+  float fib = vnoise(bp * vec2(.9, .12) + seed) * .5 + vnoise(bp * .35 + seed * 3.) * .5;
+  c *= 1. - paper * .09 * (fib - .5) * 2.;
+  c += paper * .025 * (vnoise(bp * .07 + seed) - .5);
+  // grain: clumped value noise per output pixel, strongest in the midtones
+  l = clamp(luma(c), 0., 1.);
+  float amp = grain * .16 * (.35 + 1.1 * l * (1. - l) * 4. * .5);
+  vec2 gp = bp / gsize + seed * 17.;
+  float g = (vnoise(gp) + vnoise(gp * 1.9 + 7.1) * .6 + hash(px + seed) * .35) / 1.95 - .5;
+  vec3 gc = vec3(vnoise(gp + 31.), vnoise(gp + 57.), vnoise(gp + 83.)) - .5;
+  c += amp * mix(vec3(g), gc * 1.2, gcolor);
+  // dust & specks: sparse, tiny, some dark some light
+  vec2 cell = floor(bp / 7.); float h = hash(cell + seed * 1.37);
+  if (h > 1. - dust * .012) { vec2 ctr = (cell + .5 + (vec2(hash(cell + 9.1), hash(cell + 3.7)) - .5) * .8) * 7.;
+    float r = .6 + hash(cell + 5.5) * 1.6, m = 1. - smoothstep(r * .5, r, length(bp - ctr));
+    c = mix(c, hash(cell + 2.2) > .35 ? vec3(.08) : vec3(.93), m * .8); }
+  o = vec4(clamp(c, 0., 1.), 1.);
+}`;
+function prog(fs) { const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const U = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); U[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, U }; }
+const PR = { prep: prog(FS_PREP), defocus: prog(FS_DEFOCUS), smear: prog(FS_SMEAR), finish: prog(FS_FINISH) };
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+function target(w, h, mip) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  const levels = mip ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1;
+  gl.texStorage2D(gl.TEXTURE_2D, levels, FLOAT ? gl.RGBA16F : gl.RGBA8, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, fb, w, h, mip, free() { gl.deleteTexture(t); gl.deleteFramebuffer(fb); } }; }
+function pass(pr, out, tex, set) { gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null); gl.viewport(0, 0, out ? out.w : cv.width, out ? out.h : cv.height);
+  tex.forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(pr.U[name], i); });
+  set(pr.U); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (out && out.mip) { gl.bindTexture(gl.TEXTURE_2D, out.t); gl.generateMipmap(gl.TEXTURE_2D); } }
+
+/* ───────── source image ───────── */
+const srcTex = gl.createTexture(); let SRC = { w: 1600, h: 1067, name: 'test scene' };
+function upload(img) { gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+function testScene() {      // a dark room with a few lights, so the lens is visible before a photo is loaded
+  const c = document.createElement('canvas'); c.width = 1600; c.height = 1067; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 1067); g.addColorStop(0, '#1b2430'); g.addColorStop(1, '#3a2a22'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1067);
+  x.fillStyle = '#c9b8a2'; x.beginPath(); x.ellipse(800, 560, 170, 330, 0, 0, Math.PI * 2); x.fill();
+  [[260, 200, '#ffd9a0'], [1340, 260, '#9fd3ff'], [420, 820, '#ff9f6b'], [1180, 760, '#fff1c4'], [700, 160, '#ffffff'], [980, 140, '#ffe2b0']].forEach(([px, py, col]) => {
+    const r = x.createRadialGradient(px, py, 0, px, py, 26); r.addColorStop(0, '#fff'); r.addColorStop(.4, col); r.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = r; x.fillRect(px - 30, py - 30, 60, 60); });
+  x.fillStyle = '#e8e2d6'; x.font = '600 120px Helvetica'; x.fillText('anemoia', 560, 980); return c; }
+upload(testScene());
+function loadFile(f) { if (!f || !f.type.startsWith('image/')) return; const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => { upload(img); SRC = { w: img.naturalWidth, h: img.naturalHeight, name: f.name || 'pasted image' }; srcURL = url; renderPanels(); layout(); toast('Image loaded'); };
+  img.src = url; }
+let srcURL = '';
+
+/* ───────── render ───────── */
+let RT = null;      // render targets for the current size
+function frameSize(shortSide) {
+  const ar = P.aspect === 'image' ? SRC.w / SRC.h : (([a, b]) => a / b)(P.aspect.split(':').map(Number));
+  let w = ar >= 1 ? shortSide * ar : shortSide, h = ar >= 1 ? shortSide : shortSide / ar;
+  const k = Math.min(1, MAXTEX / Math.max(w, h)); return [Math.round(w * k), Math.round(h * k)]; }
+function crop(W, H) {      // cover-fit the source into W×H, positioned by focusX/Y
+  const sa = SRC.w / SRC.h, fa = W / H; let sw = 1, sh = 1;
+  if (sa > fa) sw = fa / sa; else sh = sa / fa;
+  return [(1 - sw) * P.focusX, (1 - sh) * (1 - P.focusY), sw, sh]; }
+function ensure(W, H) { if (RT && RT.W === W && RT.H === H) return RT;
+  if (RT) [RT.lin, RT.a, RT.b].forEach(t => t.free());
+  const hw = Math.max(2, Math.round(W / 2)), hh = Math.max(2, Math.round(H / 2));          // the blur runs at half size: it is blurry anyway
+  RT = { W, H, lin: target(W, H, true), a: target(hw, hh, true), b: target(hw, hh, true) }; return RT; }
+let showSrc = false;
+function renderTo(W, H, toScreen = true) {
+  const T = ensure(W, H), U = Math.min(W, H) / 1080, half = .5;
+  if (toScreen) { cv.width = W; cv.height = H; }
+  pass(PR.prep, T.lin, [['src', srcTex]], u => gl.uniform4f(u.crop, ...crop(W, H)));
+  const rad = P.defocus * P.defocus * 90 * U * half;                                   // up to ~90 base px, eased so low values are fine-grained
+  pass(PR.defocus, T.a, [['tex', T.lin.t]], u => { gl.uniform2f(u.res, T.a.w, T.a.h); gl.uniform1f(u.rad, rad); gl.uniform1f(u.boost, P.bokeh); gl.uniform1f(u.edge, P.edge); });
+  const a = P.angle * Math.PI / 180;
+  pass(PR.smear, T.b, [['tex', T.a.t]], u => { gl.uniform2f(u.res, T.b.w, T.b.h); gl.uniform2f(u.dir, Math.cos(a), Math.sin(a)); gl.uniform1f(u.len, P.smear * P.smear * 160 * U * half); });
+  const mixBlur = Math.min(1, (rad + P.smear * 40 * U) / 1.5);
+  pass(PR.finish, null, [['blur', T.b.t], ['sharp', T.lin.t]], u => {
+    gl.uniform2f(u.res, W, H); gl.uniform1f(u.U, U); gl.uniform1f(u.seed, P.seed); gl.uniform1f(u.mixBlur, mixBlur); gl.uniform1f(u.showSrc, showSrc ? 1 : 0);
+    ['glow', 'halation', 'mist', 'fade', 'contrast', 'sat', 'warmth', 'vignette', 'fringe', 'grain', 'dust', 'paper'].forEach(k => gl.uniform1f(u[k], P[k]));
+    gl.uniform1f(u.gsize, P.grainSize); gl.uniform1f(u.gcolor, P.grainColor); });
+}
+let raf = 0, sizeKey = '';
+function render() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+  const [W, H] = frameSize(1080); renderTo(W, H);
+  const k = W + 'x' + H; if (k !== sizeKey) { sizeKey = k; const fr = $('#frame'); fr.style.width = W + 'px'; fr.style.height = H + 'px'; requestAnimationFrame(() => HTY.canvas && HTY.canvas.fit()); }
+  $('#tSize').textContent = `${W} × ${H}`; $('#tLook').textContent = lookName; }); }
+const layout = () => { sizeKey = ''; render(); };
+
+/* ───────── controls ───────── */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const fmt = (s, v) => s.st >= 1 ? String(Math.round(v)) : (+v).toFixed(2);
+function ctrl(s) {
+  if (s.t === 'r') return `<div class="field"><div class="field-head"><span class="name">${s.l}</span><span class="val num" data-o="${s.k}">${fmt(s, P[s.k])}</span></div><input type="range" data-k="${s.k}" min="${s.min}" max="${s.max}" step="${s.st}" value="${P[s.k]}" title="Double-click to reset"/></div>`;
+  if (s.t === 's') return `<div class="field"><span class="name">${s.l}</span><select data-k="${s.k}">${s.o.map(([v, l]) => `<option value="${v}"${String(P[s.k]) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  if (s.t === 'b') return `<div class="switch" data-sw="${s.k}"><span class="name">${s.l}</span><div class="track-sw${P[s.k] ? ' on' : ''}"></div></div>`;
+  if (s.t === 'c') return `<div class="field"><span class="name">${s.l}</span><input type="color" data-k="${s.k}" value="${P[s.k]}"/></div>`; }
+const grp = (h, body, note) => `<div class="group"><div class="group-h"><span class="lbl">${h}</span></div>${body}${note ? `<p class="note">${note}</p>` : ''}</div>`;
+function renderPanels() {
+  const mine = MINE.get();
+  $('#pLook').innerHTML =
+    grp('Image', `<div class="sf-src"><div class="sf-thumb" style="${srcURL ? `background-image:url(${srcURL})` : 'background:#2a2622'}"></div><div class="col"><button class="btn ghost sm" data-act="load">Load image…</button><span class="lbl">${esc(SRC.name)} · ${SRC.w} × ${SRC.h}</span></div></div>`, 'Drop a photo anywhere, or paste it with ⌘V.')
+    + grp('Looks', `<div class="chips">${Object.keys(LOOKS).map(n => `<button class="chip${n === lookName ? ' active' : ''}" data-look="${esc(n)}">${esc(n)}</button>`).join('')}</div>`)
+    + grp('My looks', `<div class="field"><input type="text" id="lookName" placeholder="Name this look…" spellcheck="false"/></div><div class="btn-row"><button class="btn ghost sm" data-act="saveLook">Save current look</button></div>
+      <div class="chips">${mine.map((l, i) => `<button class="chip${l.name === lookName ? ' active' : ''}" data-mine="${i}">${esc(l.name)}<span class="x" data-del="${i}" title="Delete"> ×</span></button>`).join('') || '<span class="note">Nothing saved yet.</span>'}</div>`);
+  const build = key => GROUPS[key].map(([h, items, note]) => grp(h, items.map(ctrl).join(''), note)).join('');
+  $('#pLens').innerHTML = build('lens'); $('#pFilm').innerHTML = build('film');
+  $('#pOut').innerHTML = build('out') + `<div class="group"><div class="btn-row"><button class="btn sm" data-act="export">Export</button></div>
+    <div class="an-keys"><span class="kbd">C</span><span>Hold to see the original</span><span class="kbd">E</span><span>Export</span><span class="kbd">⌘V</span><span>Paste an image</span><span class="kbd">Space</span><span>Drag to pan · scroll to zoom</span></div></div>`;
+  document.querySelectorAll('.hty-panel input[type=range]').forEach(r => HTY.paintRange(r));
+}
+const panel = $('.hty-panel');
+function set(k, v) { const s = SPEC[k]; if (s && s.t === 'r') v = Math.min(s.max, Math.max(s.min, +v)); P[k] = v;
+  if (LOOK_KEYS.includes(k) && lookName !== 'custom') { lookName = 'custom'; document.querySelectorAll('[data-look].active,[data-mine].active').forEach(c => c.classList.remove('active')); }
+  save(); if (['aspect'].includes(k)) layout(); else render(); }
+panel.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; set(k, e.target.type === 'range' ? +e.target.value : e.target.value);
+  const o = panel.querySelector(`[data-o="${k}"]`); if (o) o.textContent = fmt(SPEC[k], P[k]); });
+panel.addEventListener('dblclick', e => { const k = e.target.dataset.k; if (!k || e.target.type !== 'range') return; const d = (LOOKS[lookName] || {})[k] ?? DEFAULTS[k]; e.target.value = d; HTY.paintRange(e.target); set(k, d); panel.querySelector(`[data-o="${k}"]`).textContent = fmt(SPEC[k], d); });
+panel.addEventListener('click', e => {
+  const del = e.target.closest('[data-del]'); if (del) { const L = MINE.get(); L.splice(+del.dataset.del, 1); MINE.put(L); renderPanels(); e.stopPropagation(); return; }
+  const lk = e.target.closest('[data-look]'); if (lk) { lookName = lk.dataset.look; P = { ...P, ...LOOKS[lookName] }; save(); renderPanels(); render(); return; }
+  const mn = e.target.closest('[data-mine]'); if (mn) { const l = MINE.get()[+mn.dataset.mine]; if (l) { lookName = l.name; P = { ...P, ...l.P }; save(); renderPanels(); render(); } return; }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  if (a.dataset.act === 'load') $('#file').click();
+  if (a.dataset.act === 'export') exportImage();
+  if (a.dataset.act === 'saveLook') { const name = ($('#lookName').value || '').trim() || 'Look ' + (MINE.get().length + 1);
+    const L = MINE.get().filter(l => l.name !== name); L.push({ name, P: Object.fromEntries(LOOK_KEYS.map(k => [k, P[k]])) }); MINE.put(L); lookName = name; save(); renderPanels(); toast('Look saved'); } });
+
+/* ───────── image in / out ───────── */
+$('#file').addEventListener('change', e => loadFile(e.target.files[0]));
+$('#loadBtn').onclick = () => $('#file').click();
+const stage = $('#stage');
+stage.addEventListener('dragover', e => { e.preventDefault(); $('#drop').classList.add('show'); });
+stage.addEventListener('dragleave', e => { if (!stage.contains(e.relatedTarget)) $('#drop').classList.remove('show'); });
+stage.addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove('show'); loadFile(e.dataTransfer.files[0]); });
+document.addEventListener('paste', e => { const it = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith('image/')); if (it) loadFile(it.getAsFile()); });
+const hold = on => { showSrc = on; $('#compare').classList.toggle('held', on); render(); };
+$('#compare').addEventListener('pointerdown', () => hold(true)); ['pointerup', 'pointerleave'].forEach(ev => $('#compare').addEventListener(ev, () => showSrc && hold(false)));
+document.addEventListener('keydown', e => { if (e.target.matches('input[type=text],select')) return;
+  if (e.key === 'c' && !e.repeat) hold(true); if (e.key === 'e') exportImage(); });
+document.addEventListener('keyup', e => { if (e.key === 'c') hold(false); });
+function exportImage() {
+  const short = P.scale === 'src' ? Math.min(SRC.w, SRC.h) : 1080 * +P.scale;
+  const [W, H] = frameSize(short); renderTo(W, H);
+  const jpg = P.fmt === 'jpg', name = `anemoia-softfocus_${lookName.replace(/\W+/g, '-').toLowerCase()}_${W}x${H}.${jpg ? 'jpg' : 'png'}`;
+  cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(`Saved ${W} × ${H}`); layout(); },
+    jpg ? 'image/jpeg' : 'image/png', .95); }
+$('#exportBtn').onclick = exportImage;
+
+renderPanels(); layout();
+</script>
+<script src="simple.js"></script>
+</body>
+</html>

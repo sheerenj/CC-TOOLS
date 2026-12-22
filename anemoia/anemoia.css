@@ -1,0 +1,50 @@
+/* ════════════════════════════════════════════════════════════════════════
+   ANEMOIA · family layer on top of shared/sheeren-tools.css
+   Shared styling for the four separate Anemoia tools, so they look and feel the same:
+     .an-actions  footer action row: icon buttons + one primary .btn
+     .an-keys     keyboard-shortcut list (last group of the last tab)
+     .an-toast    confirmation pill, bottom-centre of the stage
+     .an-presets  preset cards (thumbnail + name) used for saved looks / presets
+   Link AFTER sheeren-tools.css.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.an-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* footer : actions */
+.an-actions { display: flex; gap: 8px; }
+.an-actions .btn { flex: 1; justify-content: center; }
+.hty .icon-btn.held { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* keys */
+.an-keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 11px; color: var(--ink-2); align-items: center; }
+.an-keys .kbd { justify-self: start; }
+
+/* toast */
+.an-toast { position: absolute; left: 50%; bottom: 24px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; z-index: 40; transition: opacity .2s var(--ease), transform .3s var(--ease); }
+.an-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* preset cards */
+.an-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.an-preset { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--field); cursor: pointer; text-align: left; font: inherit; color: inherit; transition: border-color .15s; }
+.an-preset:hover { border-color: var(--line-2); }
+.an-preset.on { border-color: var(--ink); }
+.an-preset .th { aspect-ratio: 16 / 7; border-radius: 6px; background: var(--soft) center / contain no-repeat; overflow: hidden; display: grid; place-items: center; }
+.an-preset .th svg { width: 100%; height: 100%; }
+.an-preset .nm { font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.an-preset .mt { font-family: var(--mono); font-size: 9px; color: var(--ink-3); padding: 0 2px 2px; }
+.an-preset .x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: var(--field); color: var(--ink-2); opacity: 0; transition: opacity .15s; font-size: 12px; line-height: 1; }
+.an-preset:hover .x { opacity: 1; }
+.an-preset .x:hover { color: var(--ink); background: var(--soft-2); }
+
+/* section note + empty state */
+.hty .an-empty { font-size: 11px; color: var(--ink-3); padding: 10px 0; }
+.hty .note b { font-weight: 500; color: var(--ink); }
+
+/* stage: artboard shadowless frame on the dot grid */
+.hty-frame.an-board { background: #fff; }
+
+/* rail: tabs wrap on their own rows; undo/redo + zoom share one tidy row underneath */
+.hty-rail .sp { flex-basis: 100%; height: 0; }
+.hty-rail .hty-zoom { margin-left: auto; }
+/* kit components set display, which would beat the hidden attribute */
+.hty [hidden] { display: none !important; }

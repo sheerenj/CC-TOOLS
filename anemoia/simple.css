@@ -1,0 +1,56 @@
+/* ════════════════════════════════════════════════════════════════════════
+   ANEMOIA · simple mode (?simple) for the client-facing tools.
+   Hides the full dock and shows one short, Dutch control panel instead.
+   Same look as the brand portal: dark surfaces, pills, Inter for the UI.
+   ════════════════════════════════════════════════════════════════════════ */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap");
+
+.hty.sx-on .hty-dock { display: none !important; }
+.hty.sx-on { --bg: #251e1a; }
+
+.hty.sx-on .hty-tele, .hty.sx-on .hty-zoom { display: none; }
+.hty.sx-on .hty-stage { cursor: default; }
+.hty.sx-on { background: var(--bg); }
+.hty.sx-on .hty-frame.an-board { background: transparent; box-shadow: none; }
+.sx { order: -1; flex-shrink: 0; width: 320px; margin: 12px; padding: 18px; border-radius: 10px; background: #1a1512; color: #C0B5AF;
+      font: 400 13px/1.45 "Inter", system-ui, sans-serif; font-feature-settings: "ss01", "cv11"; letter-spacing: -.005em;
+      display: flex; flex-direction: column; gap: 18px; overflow-y: auto; scrollbar-width: thin; }
+.hty.sx-on .sx * { box-sizing: border-box; }
+.hty.sx-on .sx h3 { margin: 0 0 10px; font: inherit; font-weight: 500; color: color-mix(in srgb, #C0B5AF 55%, transparent); }
+.hty.sx-on .sx .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.hty.sx-on .sx button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+.hty.sx-on .sx .chip { height: 32px; padding: 0 12px; border-radius: 999px; background: #2f2622; color: color-mix(in srgb, #C0B5AF 70%, transparent); transition: background .2s, color .15s; }
+.hty.sx-on .sx .chip:hover { color: #C0B5AF; }
+.hty.sx-on .sx .chip.on { background: #C0B5AF; color: #1a1512; }
+.hty.sx-on .sx .chip:focus-visible, .hty.sx-on .sx .sw:focus-visible, .hty.sx-on .sx .go:focus-visible { outline: 2px solid #F54E00; outline-offset: 2px; }
+.hty.sx-on .sx .sws { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.hty.sx-on .sx .sw { aspect-ratio: 1; border-radius: 8px; background: var(--bg); position: relative; box-shadow: inset 0 0 0 1px rgba(192,181,175,.12); transition: transform .2s; }
+.hty.sx-on .sx .sw::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34%; height: 34%; border-radius: 50%; transform: translate(-50%, -50%); background: var(--fg); }
+.hty.sx-on .sx .sw:hover { transform: scale(1.06); }
+.hty.sx-on .sx .sw.on { box-shadow: 0 0 0 2px #1a1512, 0 0 0 4px #C0B5AF; }
+.hty.sx-on .sx .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hty.sx-on .sx .row + .row { margin-top: 10px; }
+.hty.sx-on .sx input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 4px; border-radius: 4px; background: #2f2622; cursor: ew-resize; }
+.hty.sx-on .sx input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #C0B5AF; }
+.hty.sx-on .sx input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #C0B5AF; }
+.hty.sx-on .sx .lab { width: 76px; flex-shrink: 0; color: color-mix(in srgb, #C0B5AF 70%, transparent); }
+.hty.sx-on .sx .tog { width: 38px; height: 22px; border-radius: 999px; background: #2f2622; position: relative; transition: background .2s; flex-shrink: 0; }
+.hty.sx-on .sx .tog::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #C0B5AF; transition: transform .25s cubic-bezier(.2,.7,.2,1); }
+.hty.sx-on .sx .tog.on { background: #F54E00; }
+.hty.sx-on .sx .tog.on::after { transform: translateX(16px); background: #1a1512; }
+.hty.sx-on .sx .foot { margin-top: auto; display: grid; gap: 6px; position: sticky; bottom: -18px; margin-bottom: -18px; padding: 14px 0 18px; background: linear-gradient(transparent, #1a1512 14px); }
+.hty.sx-on .sx .go { height: 44px; border-radius: 999px; background: #C0B5AF; color: #1a1512; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background .2s, transform .15s; }
+.hty.sx-on .sx .go:hover { background: #F54E00; }
+.hty.sx-on .sx .go:active { transform: scale(.98); }
+.hty.sx-on .sx .go.alt { background: #2f2622; color: #C0B5AF; }
+.hty.sx-on .sx .go.alt:hover { background: #3a2f2a; }
+.hty.sx-on .sx .hint { color: color-mix(in srgb, #C0B5AF 50%, transparent); }
+.hty.sx-on .sx .pick { height: 96px; border-radius: 8px; background: #251e1a; display: grid; place-items: center; text-align: center; transition: background .2s; }
+.hty.sx-on .sx .pick:hover { background: #2f2622; }
+.hty.sx-on .sx .pick b { font-weight: 500; display: block; color: #C0B5AF; }
+.hty.sx-on .sx [hidden] { display: none !important; }
+
+@media (max-width: 760px) {
+  .hty.sx-on { flex-direction: column-reverse; }
+  .sx { width: auto; max-height: 48vh; }
+}

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anemoia · Drift</title>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<style>
+  :root { --bg:#1d1a19; --panel:#262221; --ink:#e9e4df; --mute:#8d8580; --line:#3a3432; --acc:#f54e00; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; display:flex; background:var(--bg); color:var(--ink); font:12px/1.4 system-ui,sans-serif; }
+  aside { width:290px; flex:none; overflow:auto; padding:16px; background:var(--panel); border-right:1px solid var(--line); }
+  h1 { font-size:13px; margin:0 0 4px; font-weight:600; }
+  .sub { color:var(--mute); margin-bottom:14px; }
+  fieldset { border:0; border-top:1px solid var(--line); margin:0; padding:12px 0 6px; }
+  legend { color:var(--mute); font-size:10px; letter-spacing:.12em; text-transform:uppercase; padding:0 6px 0 0; }
+  label { display:grid; grid-template-columns:96px 1fr 40px; align-items:center; gap:8px; margin:6px 0; }
+  label.ck { grid-template-columns:96px 1fr; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  output { text-align:right; color:var(--mute); font-variant-numeric:tabular-nums; }
+  select { width:100%; background:#1d1a19; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px; }
+  button { font:inherit; width:100%; padding:9px; margin:6px 0 0; border-radius:8px; border:1px solid var(--line); background:#1d1a19; color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--ink); }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#1d1a19; font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:6px; } .row button { margin-top:0; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #stage { flex:1; display:grid; place-items:center; overflow:hidden; position:relative; padding:20px; }
+  #wrap { position:relative; box-shadow:0 0 0 1px var(--line); background:#000; }
+  canvas { display:block; width:100%; height:100%; }
+  #drop { position:absolute; inset:20px; display:grid; place-items:center; border:1.5px dashed var(--line); border-radius:14px; color:var(--mute); pointer-events:none; }
+  #drop.hide { display:none; }
+  footer { display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--line); }
+  footer button { width:auto; margin:0; padding:6px 14px; }
+  #scrub { flex:1; accent-color:var(--acc); }
+  #time { color:var(--mute); font-variant-numeric:tabular-nums; width:110px; text-align:right; }
+  .note { color:var(--mute); font-size:11px; margin-top:8px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Drift</h1>
+  <div class="sub">Subtle, seamless loop of a still: slow drift + data decay. Drop a PNG/JPG.</div>
+  <div class="row"><button id="open">Open image…</button><button id="compare">Hold: original</button></div>
+  <input type="file" id="file" accept="image/*" hidden>
+
+  <fieldset><legend>Loop</legend>
+    <label>Length <input type="range" id="len" min="3" max="20" step=".5" value="10"><output></output></label>
+    <label>Seed <input type="range" id="seed" min="1" max="99" step="1" value="11"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Drift (organic)</legend>
+    <label>Warp <input type="range" id="warp" min="0" max="30" step=".5" value="7"><output></output></label>
+    <label>Warp scale <input type="range" id="wscale" min=".5" max="6" step=".1" value="1.8"><output></output></label>
+    <label>Breathe <input type="range" id="breathe" min="0" max="3" step=".05" value=".8"><output></output></label>
+    <label>Chroma <input type="range" id="chroma" min="0" max="6" step=".1" value="1.2"><output></output></label>
+    <label>Light drift <input type="range" id="light" min="0" max="1" step=".01" value=".25"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Data decay</legend>
+    <label>Amount <input type="range" id="decay" min="0" max="1" step=".01" value=".35"><output></output></label>
+    <label>Band shift <input type="range" id="shift" min="0" max="60" step="1" value="14"><output></output></label>
+    <label>Block size <input type="range" id="block" min="4" max="80" step="1" value="24"><output></output></label>
+    <label>Bit-crush <input type="range" id="crush" min="0" max="1" step=".01" value=".4"><output></output></label>
+    <label>Dropouts <input type="range" id="drop_" min="0" max="1" step=".01" value=".25"><output></output></label>
+    <label>Stipple boil <input type="range" id="boil" min="0" max="1" step=".01" value=".3"><output></output></label>
+    <label>Grain <input type="range" id="grain" min="0" max=".2" step=".005" value=".04"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Export</legend>
+    <label class="ck">FPS <select id="fps"><option>25</option><option>30</option><option>24</option><option>50</option></select></label>
+    <label class="ck">Quality <select id="br"><option value="40">High (40 Mbit)</option><option value="60">Max (60 Mbit)</option><option value="20">Light (20 Mbit)</option></select></label>
+    <button class="pri" id="export" disabled>Export MP4</button>
+    <div class="note">Loops seamlessly: set the clip to loop in Premiere. Black areas stay black (the image never bleeds into them).</div>
+  </fieldset>
+</aside>
+<main>
+  <div id="stage"><div id="wrap"><canvas id="cv"></canvas></div><div id="drop">Drop Poster_02.png here</div></div>
+  <footer><button id="play">Pause</button><input type="range" id="scrub" min="0" max="1" step="0.0001" value="0"><span id="time">0.00 s</span></footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const P = {}, KEY = 'anemoia-drift';
+let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+document.querySelectorAll('aside input[type=range], aside select').forEach(el => {
+  if (saved[el.id] != null) el.value = saved[el.id];
+  const out = el.parentElement.querySelector('output');
+  const sync = () => { P[el.id] = el.type === 'range' ? +el.value : el.value; if (out) out.textContent = el.value + (el.id === 'len' ? 's' : ''); };
+  sync();
+  el.addEventListener('input', () => { sync(); try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} if (!playing) draw(curT); });
+});
+
+const cv = $('cv');
+const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false });
+const VS = `#version 300 es
+in vec2 p; out vec2 vUv; void main(){ vUv = p*.5+.5; vUv.y = 1.-vUv.y; gl_Position = vec4(p,0,1); }`;
+const FS = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D tex; uniform vec2 res; uniform vec4 rect; // content rect in uv (x0,y0,x1,y1)
+uniform float ph;      // loop phase 0..1
+uniform float frame, seed, warp, wscale, breathe, chroma, light, decay, shift, block, crush, drop_, boil, grain, showOrig;
+const float TAU = 6.2831853;
+float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)+seed*.137); p += dot(p,p+45.32); return fract(p.x*p.y); }
+float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+1.),f.x), f.y); }
+float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*n2(p); p=p*2.03+17.1; a*=.5; } return s; }
+// loop-safe noise: walk a circle through noise space
+vec2 circ(float r, float off){ return r*vec2(cos(TAU*ph+off), sin(TAU*ph+off)); }
+vec2 clampR(vec2 uv){ return clamp(uv, rect.xy+.5/res, rect.zw-.5/res); }
+void main(){
+  vec2 uv = vUv;
+  bool inside = uv.x>=rect.x && uv.x<=rect.z && uv.y>=rect.y && uv.y<=rect.w;
+  if(!inside || showOrig>.5){ o = texture(tex, uv); return; }
+  vec2 asp = vec2(res.x/res.y, 1.);
+  vec2 c = (rect.xy+rect.zw)*.5;
+  // breathe: tiny slow zoom around the content centre
+  float z = 1. - breathe*.006*(.5+.5*sin(TAU*ph));
+  vec2 u = c + (uv-c)*z;
+  // organic warp: domain-warped fbm on a looping path
+  vec2 q = u*asp*wscale;
+  vec2 w1 = vec2(fbm(q+circ(.9,0.)), fbm(q+vec2(5.2,1.3)+circ(.9,2.)));
+  vec2 w2 = vec2(fbm(q+2.*w1+circ(.6,1.)), fbm(q+2.*w1+vec2(8.3,2.8)+circ(.6,3.)));
+  u += (w2-.5)*warp/res*2.;
+  // ---- data decay ----
+  float slots = 40.;                                  // events per loop, loop-safe (index wraps)
+  float slot = floor(ph*slots);
+  float ev = h21(vec2(slot, 3.1));                     // is this time-slot "corrupt"?
+  float act = step(1.-decay*.55, ev);
+  // horizontal bands that slip sideways
+  float bandH = block*2./res.y;
+  float band = floor(uv.y/bandH);
+  float bsel = step(.82, h21(vec2(band, slot+7.)));
+  float dx = (h21(vec2(band, slot+11.))-.5)*2.*shift/res.x;
+  u.x += dx*bsel*act;
+  // block grid for crush / dropouts
+  vec2 bs = vec2(block)/res;
+  vec2 cell = floor(uv/bs);
+  float bsel2 = step(1.-crush*.12, h21(cell+slot*1.7))*act;
+  float dsel  = step(1.-drop_*.06, h21(cell*1.3+slot*3.9+5.))*act;
+  // dropout: block repeats one stale sample (frozen macroblock)
+  if(dsel>.5) u = (cell+.5)*bs + (vec2(h21(cell+slot), h21(cell+slot+2.))-.5)*bs*3.;
+  u = clampR(u);
+  // chroma drift (slow, noise driven) + stronger split inside glitch bands
+  vec2 cdir = (vec2(fbm(u*3.+circ(.5,4.)), fbm(u*3.+9.+circ(.5,5.)))-.5);
+  vec2 ca = cdir*chroma/res*3. + vec2(dx*.6*bsel*act, 0.);
+  vec3 col;
+  col.r = texture(tex, clampR(u+ca)).r;
+  col.g = texture(tex, u).g;
+  col.b = texture(tex, clampR(u-ca)).b;
+  // bit-crush: posterise inside selected blocks
+  if(bsel2>.5){ float lv = mix(18., 5., crush); col = floor(col*lv+.5)/lv; }
+  // light drift: slow exposure breathing across the frame
+  float lf = fbm(u*asp*1.2+circ(.7,6.));
+  col *= 1. + (lf-.5)*light*.35;
+  // stipple boil: re-threshold the fine grain so the dither "boils" like re-read data
+  float fine = h21(floor(uv*res/1.5)+floor(frame*.5)*.37);
+  float l = dot(col, vec3(.299,.587,.114));
+  float edge = 1.-smoothstep(0.,.05, abs(fract(l*6.)-.5)-.38);  // only near mid-tone transitions
+  col = mix(col, col*(.75+.5*fine), boil*edge*.6);
+  // grain
+  col += (h21(uv*res+frame*1.37)-.5)*grain;
+  o = vec4(clamp(col,0.,1.), 1.);
+}`;
+function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(prog, n);
+const tex = gl.createTexture();
+let W = 0, H = 0, rect = [0, 0, 1, 1], loaded = false, fileBase = 'drift', showOrig = 0;
+
+function loadImage(url, name) {
+  const img = new Image();
+  img.onload = () => {
+    W = img.naturalWidth; H = img.naturalHeight; cv.width = W; cv.height = H;
+    fileBase = (name || 'drift').replace(/\.[a-z]+$/i, '').replace(/\s+/g, '_');
+    // detect the visible (non-black) content rect
+    const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const x2 = c2.getContext('2d'); x2.drawImage(img, 0, 0);
+    const d = x2.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) { const i = (y * W + x) * 4; if (d[i] + d[i + 1] + d[i + 2] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    rect = x1 < 0 ? [0, 0, 1, 1] : [x0 / W, y0 / H, (x1 + 1) / W, (y1 + 1) / H];
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    loaded = true; fit(); $('drop').classList.add('hide'); $('export').disabled = false;
+    t0 = performance.now(); curT = 0; playing = true; $('play').textContent = 'Pause';
+  };
+  img.src = url;
+}
+function fit() { if (!W) return; const st = $('stage').getBoundingClientRect(), s = Math.min((st.width - 40) / W, (st.height - 40) / H); $('wrap').style.width = W * s + 'px'; $('wrap').style.height = H * s + 'px'; }
+addEventListener('resize', fit);
+
+function render(t, fps) {
+  gl.viewport(0, 0, W, H);
+  gl.uniform1i(U('tex'), 0); gl.uniform2f(U('res'), W, H); gl.uniform4f(U('rect'), ...rect);
+  gl.uniform1f(U('ph'), (t / P.len) % 1); gl.uniform1f(U('frame'), Math.floor(t * (fps || 25)));
+  for (const k of ['seed', 'warp', 'wscale', 'breathe', 'chroma', 'light', 'decay', 'shift', 'block', 'crush', 'drop_', 'boil', 'grain']) gl.uniform1f(U(k), P[k]);
+  gl.uniform1f(U('showOrig'), showOrig);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+let playing = true, t0 = performance.now(), curT = 0;
+function draw(t) { if (!loaded) return; render(t, +P.fps); $('time').textContent = t.toFixed(2) + ' / ' + P.len.toFixed(1) + ' s'; }
+(function loop(now) { if (playing && loaded) { curT = ((now - t0) / 1000) % P.len; draw(curT); $('scrub').value = curT / P.len; } requestAnimationFrame(loop); })(performance.now());
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (playing) t0 = performance.now() - curT * 1000; };
+$('scrub').oninput = e => { playing = false; $('play').textContent = 'Play'; curT = +e.target.value * P.len; draw(curT); };
+const cmp = $('compare');
+cmp.onpointerdown = () => { showOrig = 1; draw(curT); }; addEventListener('pointerup', () => { if (showOrig) { showOrig = 0; draw(curT); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'SELECT') { e.preventDefault(); $('play').click(); } });
+
+$('open').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadImage(URL.createObjectURL(f), f.name); };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) loadImage(URL.createObjectURL(f), f.name); });
+
+$('export').onclick = async () => {
+  if (!('VideoEncoder' in window)) return alert('This browser has no WebCodecs; use Chrome.');
+  const b = $('export'); b.disabled = true; const was = playing; playing = false;
+  const fps = +P.fps, n = Math.round(P.len * fps);
+  const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
+  let err = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => err = e });
+  enc.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: +P.br * 1e6, framerate: fps, bitrateMode: 'variable', avc: { format: 'avc' } });
+  for (let i = 0; i < n; i++) {
+    render(i / fps, fps);
+    const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    enc.encode(vf, { keyFrame: i % (fps * 2) === 0 }); vf.close();
+    if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 0));
+    if (i % 10 === 0) { b.textContent = `Encoding ${i + 1}/${n}…`; await new Promise(r => setTimeout(r)); }
+    if (err) break;
+  }
+  await enc.flush(); muxer.finalize();
+  if (err) { alert('Encoder error: ' + err.message); }
+  else {
+    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fileBase}_drift_${W}x${H}_${fps}fps_${P.len}s.mp4`; a.click();
+  }
+  b.textContent = 'Export MP4'; b.disabled = false; playing = was; t0 = performance.now() - curT * 1000;
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anemoia · Neuron Grow</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root { --bg:#1d1a19; --panel:#262221; --ink:#e9e4df; --mute:#8d8580; --line:#3a3432; --acc:#f54e00; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; display:flex; background:var(--bg); color:var(--ink); font:12px/1.4 system-ui,sans-serif; }
+  aside { width:290px; flex:none; overflow:auto; padding:16px; background:var(--panel); border-right:1px solid var(--line); }
+  h1 { font-size:13px; margin:0 0 4px; font-weight:600; }
+  .sub { color:var(--mute); margin-bottom:14px; }
+  fieldset { border:0; border-top:1px solid var(--line); margin:0; padding:12px 0 6px; }
+  legend { color:var(--mute); font-size:10px; letter-spacing:.12em; text-transform:uppercase; padding:0 6px 0 0; }
+  label { display:grid; grid-template-columns:96px 1fr 40px; align-items:center; gap:8px; margin:6px 0; }
+  label.ck { grid-template-columns:96px 1fr; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  output { text-align:right; color:var(--mute); font-variant-numeric:tabular-nums; }
+  select, input[type=color], input[type=number] { width:100%; background:#1d1a19; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px; }
+  button { font:inherit; width:100%; padding:9px; margin:6px 0 0; border-radius:8px; border:1px solid var(--line); background:#1d1a19; color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--ink); }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#1d1a19; font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:6px; } .row button { margin-top:0; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #stage { flex:1; display:grid; place-items:center; overflow:hidden; position:relative; padding:20px; }
+  #wrap { position:relative; box-shadow:0 0 0 1px var(--line); background-size:cover; background-position:center; }
+  #wrap.checker { background-image:linear-gradient(45deg,#2c2827 25%,transparent 25%,transparent 75%,#2c2827 75%),linear-gradient(45deg,#2c2827 25%,transparent 25%,transparent 75%,#2c2827 75%); background-size:24px 24px; background-position:0 0,12px 12px; }
+  canvas { display:block; width:100%; height:100%; }
+  #drop { position:absolute; inset:20px; display:grid; place-items:center; border:1.5px dashed var(--line); border-radius:14px; color:var(--mute); text-align:center; pointer-events:none; }
+  #drop.hide { display:none; }
+  footer { display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--line); }
+  footer button { width:auto; margin:0; padding:6px 14px; }
+  #scrub { flex:1; accent-color:var(--acc); }
+  #time { color:var(--mute); font-variant-numeric:tabular-nums; width:90px; text-align:right; }
+  .note { color:var(--mute); font-size:11px; margin-top:8px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Neuron Grow</h1>
+  <div class="sub">Drop a neuron SVG anywhere. Export = transparent PNG frames.</div>
+  <div class="row"><button id="open">Open SVG…</button><button id="openBg">Preview bg image…</button></div>
+  <input type="file" id="file" accept=".svg,image/svg+xml" hidden>
+  <input type="file" id="bgfile" accept="image/*" hidden>
+
+  <fieldset><legend>Timing</legend>
+    <label>Lead-in <input type="range" id="lead" min="0" max="2" step=".05" value=".3"><output></output></label>
+    <label>Grow <input type="range" id="grow" min="1" max="20" step=".1" value="6"><output></output></label>
+    <label>Hold <input type="range" id="hold" min="0" max="20" step=".1" value="4"><output></output></label>
+    <label>Fade out <input type="range" id="fadeOut" min="0" max="3" step=".05" value="0"><output></output></label>
+    <label class="ck">Ease <select id="ease">
+      <option value="outCubic">Out (fast start, slow tips)</option>
+      <option value="inOutSine">In-out (soft)</option>
+      <option value="outQuart">Out strong</option>
+      <option value="linear">Linear</option>
+    </select></label>
+  </fieldset>
+
+  <fieldset><legend>Organic</legend>
+    <label>Irregularity <input type="range" id="jitter" min="0" max="1" step=".01" value=".45"><output></output></label>
+    <label>Seed <input type="range" id="seed" min="1" max="99" step="1" value="7"><output></output></label>
+    <label>Soft front <input type="range" id="soft" min="0" max="1" step=".01" value=".35"><output></output></label>
+    <label>Soma in <input type="range" id="somaIn" min=".1" max="3" step=".05" value=".8"><output></output></label>
+    <label>Growth tips <input type="range" id="tips" min="0" max="1" step=".01" value="0"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Signal pulse (after growth)</legend>
+    <label>Strength <input type="range" id="pulse" min="0" max="1" step=".01" value=".5"><output></output></label>
+    <label>Every <input type="range" id="pulseEvery" min="1" max="10" step=".1" value="3.5"><output></output></label>
+    <label>Travel <input type="range" id="pulseDur" min=".3" max="5" step=".05" value="1.6"><output></output></label>
+    <label>Width <input type="range" id="pulseW" min=".02" max=".5" step=".01" value=".12"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Preview</legend>
+    <label class="ck">Background <select id="bgMode"><option value="color">Colour</option><option value="checker">Transparent</option><option value="image">Image</option></select></label>
+    <label class="ck">Colour <input type="color" id="bgColor" value="#2b2422"></label>
+    <label class="ck">Blend <select id="blend"><option value="normal">Normal</option><option value="difference">Difference (as in Figma)</option><option value="screen">Screen</option></select></label>
+  </fieldset>
+
+  <fieldset><legend>Export</legend>
+    <label class="ck">FPS <select id="fps"><option>25</option><option>30</option><option>24</option><option>50</option><option>60</option></select></label>
+    <button class="pri" id="export" disabled>Export PNG sequence (.zip)</button>
+    <div class="note" id="exportNote">Then run <b>convert.command</b> in Desktop/Neurons → ProRes 4444 .mov (alpha) + MP4 on black.</div>
+  </fieldset>
+</aside>
+
+<main>
+  <div id="stage"><div id="wrap"><canvas id="cv"></canvas></div><div id="drop">Drop Poster_02.svg here</div></div>
+  <footer><button id="play">Pause</button><input type="range" id="scrub" min="0" max="1" step="0.0001" value="0"><span id="time">0.00 s</span></footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const P = {};
+const KEY = 'anemoia-neuron-grow';
+const fmt = { lead:'s', grow:'s', hold:'s', fadeOut:'s', somaIn:'s', pulseEvery:'s', pulseDur:'s' };
+let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+document.querySelectorAll('aside input[type=range], aside select, aside input[type=color]').forEach(el => {
+  if (saved[el.id] != null) el.value = saved[el.id];
+  const out = el.parentElement.querySelector('output');
+  const sync = () => {
+    P[el.id] = el.type === 'range' ? +el.value : el.value;
+    if (out) out.textContent = el.value + (fmt[el.id] || '');
+  };
+  sync();
+  el.addEventListener('input', () => {
+    sync();
+    try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.keys(P).map(k => [k, P[k]])))); } catch (e) {}
+    if (el.id === 'jitter' || el.id === 'seed') rebuildDistances();
+    applyPreview(); updateScrub(); if (!playing) draw(curT);
+  });
+});
+
+/* ---------- SVG parsing ---------- */
+let W = 1080, H = 1350, items = [], groups = [], soma = null, maxD = 1, fileBase = 'neuron';
+const geoms = new Map(); // d string -> {subs:[{pts:[[x,y]..], D:[]}]}
+
+function parsePath(d) {
+  const toks = d.match(/[MLHVCZmlhvcz]|-?\d*\.?\d+(?:e-?\d+)?/g) || [];
+  const subs = []; let cur = null, x = 0, y = 0, i = 0, cmd = '';
+  const num = () => +toks[i++];
+  while (i < toks.length) {
+    if (/[A-Za-z]/.test(toks[i])) cmd = toks[i++];
+    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
+    if (C === 'Z') { cur = null; continue; }
+    if (C === 'M') { x = num() + (rel ? x : 0); y = num() + (rel ? y : 0); cur = [[x, y]]; subs.push(cur); cmd = rel ? 'l' : 'L'; continue; }
+    if (!cur) { cur = [[x, y]]; subs.push(cur); }
+    if (C === 'L') { x = num() + (rel ? x : 0); y = num() + (rel ? y : 0); cur.push([x, y]); }
+    else if (C === 'H') { x = num() + (rel ? x : 0); cur.push([x, y]); }
+    else if (C === 'V') { y = num() + (rel ? y : 0); cur.push([x, y]); }
+    else if (C === 'C') {
+      const ox = rel ? x : 0, oy = rel ? y : 0;
+      const x1 = num() + ox, y1 = num() + oy, x2 = num() + ox, y2 = num() + oy, x3 = num() + ox, y3 = num() + oy;
+      for (let k = 1; k <= 8; k++) { const t = k / 8, u = 1 - t;
+        cur.push([u*u*u*x + 3*u*u*t*x1 + 3*u*t*t*x2 + t*t*t*x3, u*u*u*y + 3*u*u*t*y1 + 3*u*t*t*y2 + t*t*t*y3]); }
+      x = x3; y = y3;
+    } else i++;
+  }
+  return subs.filter(s => s.length > 1);
+}
+
+function attr(el, name) {
+  for (let e = el; e && e.getAttribute; e = e.parentNode) { const v = e.getAttribute(name); if (v != null) return v; }
+  return null;
+}
+
+function loadSVG(text, name) {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const svg = doc.querySelector('svg'); if (!svg) return alert('No <svg> found');
+  const vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  W = vb.length === 4 ? vb[2] : +svg.getAttribute('width'); H = vb.length === 4 ? vb[3] : +svg.getAttribute('height');
+  fileBase = (name || 'neuron').replace(/\.svg$/i, '').replace(/\s+/g, '_');
+  items = []; groups = []; geoms.clear(); soma = null;
+  const gmap = new Map();
+  doc.querySelectorAll('path').forEach(p => {
+    if (p.closest('defs, clipPath, mask')) return;
+    const d = p.getAttribute('d'); if (!d) return;
+    // group = nearest ancestor <g> with filter or opacity
+    let g = p.parentNode; while (g && g.tagName === 'g' && !g.getAttribute('filter') && !g.getAttribute('opacity')) g = g.parentNode;
+    const gkey = g && g.tagName === 'g' ? g : svg;
+    if (!gmap.has(gkey)) {
+      let blur = 0, op = 1;
+      for (let e = p.parentNode; e && e !== svg.parentNode; e = e.parentNode) {
+        if (e.getAttribute && e.getAttribute('opacity')) op *= +e.getAttribute('opacity');
+        const f = e.getAttribute && e.getAttribute('filter');
+        if (f && !blur) { const id = f.match(/#([^)]+)/)[1]; const gb = doc.getElementById(id)?.querySelector('feGaussianBlur'); if (gb) blur = +gb.getAttribute('stdDeviation'); }
+      }
+      const grp = { blur, op, items: [] }; gmap.set(gkey, grp); groups.push(grp);
+    }
+    const stroke = p.getAttribute('stroke'), fill = p.getAttribute('fill');
+    const it = {
+      d, stroke: stroke && stroke !== 'none' ? stroke : null, fill: fill && fill !== 'none' ? fill : null,
+      so: +(p.getAttribute('stroke-opacity') ?? 1), fo: +(p.getAttribute('fill-opacity') ?? 1),
+      sw: +(attr(p, 'stroke-width') ?? 1), cap: p.getAttribute('stroke-linecap') || 'butt',
+      path2d: new Path2D(d),
+    };
+    if (it.fill && !it.stroke) {
+      const pts = parsePath(d).flat(); const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+      it.bbox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      it.cx = (it.bbox[0] + it.bbox[2]) / 2; it.cy = (it.bbox[1] + it.bbox[3]) / 2;
+      it.r = Math.max(it.bbox[2] - it.bbox[0], it.bbox[3] - it.bbox[1]) / 2;
+      if (!soma) soma = { x: it.cx, y: it.cy, r: it.r };
+    } else if (it.stroke && !geoms.has(d)) geoms.set(d, { subs: parsePath(d).map(pts => ({ pts, D: [] })) });
+    gmap.get(gkey).items.push(it); items.push(it);
+  });
+  if (!soma) { // fallback: centroid of subpath starts
+    const st = [...geoms.values()].flatMap(g => g.subs.map(s => s.pts[0]));
+    soma = { x: st.reduce((a, q) => a + q[0], 0) / st.length, y: st.reduce((a, q) => a + q[1], 0) / st.length, r: 6 };
+  }
+  rebuildDistances();
+  setupCanvas(); $('drop').classList.add('hide'); $('export').disabled = false;
+  curT = 0; t0 = performance.now(); playing = true; $('play').textContent = 'Pause';
+}
+
+/* ---------- geodesic distance from soma (weighted Dijkstra) ---------- */
+function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function rebuildDistances() {
+  if (!geoms.size) return;
+  const rand = rng(P.seed * 9973);
+  // shared vertex list across all unique geometries (identical d strings share distances)
+  let globalMax = 0;
+  for (const g of geoms.values()) {
+    const V = []; // [x,y,subIdx,ptIdx]
+    g.subs.forEach((s, si) => s.pts.forEach((q, pi) => V.push([q[0], q[1], si, pi])));
+    const n = V.length, ROOT = n, adj = Array.from({ length: n + 1 }, () => []);
+    const base = []; let k = 0;
+    // per-branch speed factor = organic irregularity; plus slow wobble along each branch
+    g.subs.forEach((s, si) => {
+      base[si] = k;
+      const f = 1 + P.jitter * (rand() * 2 - 1) * 0.9, ph = rand() * 6.28, fr = 0.02 + rand() * 0.05;
+      for (let pi = 0; pi < s.pts.length - 1; pi++) {
+        const a = s.pts[pi], b = s.pts[pi + 1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const wob = 1 + P.jitter * 0.5 * Math.sin(ph + pi * fr * 6.28);
+        const w = len * Math.max(0.15, f * wob);
+        adj[k + pi].push([k + pi + 1, w]); adj[k + pi + 1].push([k + pi, w]);
+      }
+      k += s.pts.length;
+    });
+    // spatial hash for junctions
+    const cell = 4, hash = new Map(), hk = (x, y) => (Math.floor(x / cell)) + ',' + (Math.floor(y / cell));
+    V.forEach((v, i) => { const kk = hk(v[0], v[1]); (hash.get(kk) || hash.set(kk, []).get(kk)).push(i); });
+    const near = (x, y, si, rad) => {
+      let best = -1, bd = rad;
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell), R = Math.ceil(rad / cell);
+      for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) {
+        const l = hash.get((cx + dx) + ',' + (cy + dy)); if (!l) continue;
+        for (const i of l) { if (V[i][2] === si) continue; const d = Math.hypot(V[i][0] - x, V[i][1] - y); if (d < bd) { bd = d; best = i; } }
+      }
+      return [best, bd];
+    };
+    g.subs.forEach((s, si) => {
+      for (const pi of [0, s.pts.length - 1]) {
+        const i = base[si] + pi, [j, d] = near(V[i][0], V[i][1], si, 1.2);
+        if (j >= 0) { adj[i].push([j, d]); adj[j].push([i, d]); }
+      }
+    });
+    // root: soma surface
+    V.forEach((v, i) => { const d = Math.hypot(v[0] - soma.x, v[1] - soma.y); if (d < soma.r * 1.8 + 2) adj[ROOT].push([i, Math.max(0, d - soma.r)]); });
+    // Dijkstra (binary heap)
+    const D = new Float64Array(n + 1).fill(Infinity); D[ROOT] = 0;
+    const heap = [[0, ROOT]];
+    const push = e => { heap.push(e); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+    while (heap.length) { const [d, u] = pop(); if (d > D[u]) continue; for (const [v, w] of adj[u]) if (d + w < D[v]) { D[v] = d + w; push([D[v], v]); } }
+    // disconnected pieces: attach by straight distance to nearest reached vertex (or soma)
+    let fixed = true;
+    while (fixed) { fixed = false;
+      g.subs.forEach((s, si) => {
+        const i0 = base[si]; if (isFinite(D[i0])) return;
+        let best = Math.hypot(V[i0][0] - soma.x, V[i0][1] - soma.y);
+        for (let i = 0; i < n; i++) if (isFinite(D[i]) && V[i][2] !== si) { const dd = D[i] + Math.hypot(V[i][0] - V[i0][0], V[i][1] - V[i0][1]); if (dd < best) best = dd; }
+        D[i0] = best; fixed = true;
+        for (let pi = 1; pi < s.pts.length; pi++) { const a = s.pts[pi - 1], b = s.pts[pi]; D[i0 + pi] = D[i0 + pi - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]); }
+      });
+    }
+    g.subs.forEach((s, si) => { s.D = s.pts.map((_, pi) => D[base[si] + pi]); });
+    for (let i = 0; i < n; i++) if (isFinite(D[i]) && D[i] > globalMax) globalMax = D[i];
+  }
+  maxD = globalMax || 1;
+}
+
+/* ---------- rendering ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'), octx = off.getContext('2d');
+function setupCanvas() {
+  cv.width = off.width = W; cv.height = off.height = H;
+  fitStage(); applyPreview();
+}
+function fitStage() {
+  const st = $('stage').getBoundingClientRect(), pad = 40;
+  const s = Math.min((st.width - pad) / W, (st.height - pad) / H);
+  $('wrap').style.width = W * s + 'px'; $('wrap').style.height = H * s + 'px';
+}
+addEventListener('resize', fitStage);
+
+const EASE = {
+  linear: t => t, outCubic: t => 1 - Math.pow(1 - t, 3), outQuart: t => 1 - Math.pow(1 - t, 4),
+  inOutSine: t => -(Math.cos(Math.PI * t) - 1) / 2,
+};
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const total = () => P.lead + P.grow + P.hold;
+
+function strokeGeom(c, g, front, soft, alphaFn) {
+  // draws the visible part of every subpath; soft = distance (px) over which the newest growth fades in.
+  // Fully opaque segments are batched into one path; fading ones are stroked individually.
+  const solid = new Path2D();
+  for (const s of g.subs) {
+    const { pts, D } = s;
+    for (let i = 0; i < pts.length - 1; i++) {
+      let da = D[i], db = D[i + 1], a = pts[i], b = pts[i + 1];
+      if (da > db) { [da, db] = [db, da]; [a, b] = [b, a]; }
+      if (da >= front) continue;
+      let ex = b[0], ey = b[1];
+      if (db > front) { const f = (front - da) / Math.max(1e-6, db - da); ex = a[0] + (b[0] - a[0]) * f; ey = a[1] + (b[1] - a[1]) * f; }
+      let al = alphaFn ? alphaFn(da, db) : 1;
+      if (soft > 0) al *= clamp((front - da) / soft);
+      if (al <= 0.003) continue;
+      if (al >= 0.999) { solid.moveTo(a[0], a[1]); solid.lineTo(ex, ey); continue; }
+      c.globalAlpha = al * c._baseAlpha;
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(ex, ey); c.stroke();
+    }
+  }
+  c.globalAlpha = c._baseAlpha; c.stroke(solid);
+}
+
+function frontAt(t) { return maxD * EASE[P.ease](clamp((t - P.lead) / P.grow)) * 1.0005; }
+
+function renderTo(c, t) {
+  c.clearRect(0, 0, W, H);
+  if (!items.length) return;
+  const fade = P.fadeOut > 0 ? clamp((total() - t) / P.fadeOut) : 1;
+  const front = frontAt(t);
+  const soft = P.soft * maxD * 0.08;
+  const somaK = EASE.outCubic(clamp(t / P.somaIn));
+  // pulse phase
+  const growEnd = P.lead + P.grow;
+  let pulseFront = -1;
+  if (P.pulse > 0 && t > growEnd) {
+    const ph = (t - growEnd) % P.pulseEvery;
+    if (ph < P.pulseDur) pulseFront = maxD * (ph / P.pulseDur) * (1 + P.pulseW);
+  }
+  const pw = P.pulseW * maxD;
+  for (const grp of groups) {
+    const viaOff = grp.blur > 0 || grp.op !== 1;
+    const tgt = viaOff ? octx : c;
+    if (viaOff) octx.clearRect(0, 0, W, H);
+    for (const it of grp.items) {
+      if (it.stroke) {
+        const g = geoms.get(it.d);
+        tgt.save(); tgt.strokeStyle = it.stroke; tgt.lineWidth = it.sw; tgt.lineCap = it.cap; tgt.lineJoin = 'round';
+        tgt._baseAlpha = it.so;
+        strokeGeom(tgt, g, front, soft);
+        if (pulseFront > 0) { // brighter echo travelling outward along the tree
+          tgt.strokeStyle = '#ffffff'; tgt._baseAlpha = it.so * P.pulse;
+          strokeGeom(tgt, g, maxD * 2, 0, (da, db) => { const m = (da + db) / 2, x = (pulseFront - m) / pw; return x < 0 || x > 1 ? 0 : Math.sin(Math.PI * x); });
+        }
+        if (P.tips > 0 && front < maxD) { // small bright growth cones at the advancing tips
+          tgt.fillStyle = it.stroke; tgt.globalAlpha = it.so * P.tips;
+          for (const s of g.subs) for (let i = 0; i < s.pts.length - 1; i++) {
+            const da = Math.min(s.D[i], s.D[i + 1]), db = Math.max(s.D[i], s.D[i + 1]);
+            if (da < front && db > front) { const [a, b] = s.D[i] <= s.D[i + 1] ? [s.pts[i], s.pts[i + 1]] : [s.pts[i + 1], s.pts[i]]; const f = (front - da) / (db - da);
+              tgt.beginPath(); tgt.arc(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, it.sw * 1.6, 0, 6.283); tgt.fill(); }
+          }
+        }
+        tgt.restore();
+      } else if (it.fill) {
+        const k = 0.55 + 0.45 * somaK;
+        let boost = 0;
+        if (pulseFront >= 0 && pulseFront < pw) boost = P.pulse * Math.sin(Math.PI * pulseFront / pw) * 0.6;
+        tgt.save(); tgt.globalAlpha = it.fo * somaK * Math.min(1, 1 + boost);
+        tgt.translate(it.cx, it.cy); tgt.scale(k * (1 + boost * 0.15), k * (1 + boost * 0.15)); tgt.translate(-it.cx, -it.cy);
+        tgt.fillStyle = it.fill; tgt.fill(it.path2d); tgt.restore();
+      }
+    }
+    if (viaOff) {
+      c.save(); c.globalAlpha = grp.op; if (grp.blur) c.filter = `blur(${grp.blur}px)`; c.drawImage(off, 0, 0); c.restore();
+    }
+  }
+  if (fade < 1) { // fade the sharp layers too: redraw with destination-in alpha
+    c.save(); c.globalCompositeOperation = 'destination-in'; c.fillStyle = `rgba(0,0,0,${fade})`; c.fillRect(0, 0, W, H); c.restore();
+  }
+}
+/* ---------- preview / transport ---------- */
+function applyPreview() {
+  const wrap = $('wrap');
+  wrap.classList.toggle('checker', P.bgMode === 'checker');
+  wrap.style.backgroundColor = P.bgMode === 'color' ? P.bgColor : 'transparent';
+  wrap.style.backgroundImage = P.bgMode === 'image' && bgURL ? `url(${bgURL})` : '';
+  cv.style.mixBlendMode = P.blend;
+}
+let bgURL = null;
+let playing = true, t0 = performance.now(), curT = 0;
+function draw(t) { renderTo(ctx, t); $('time').textContent = t.toFixed(2) + ' / ' + total().toFixed(1) + ' s'; }
+function updateScrub() { $('scrub').value = clamp(curT / total()); }
+function loop(now) {
+  if (playing && items.length) { curT = ((now - t0) / 1000) % total(); draw(curT); updateScrub(); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (playing) t0 = performance.now() - curT * 1000; };
+$('scrub').oninput = e => { playing = false; $('play').textContent = 'Play'; curT = +e.target.value * total(); draw(curT); };
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'SELECT') { e.preventDefault(); $('play').click(); } });
+
+/* ---------- file IO ---------- */
+const readFile = (f, cb) => { const r = new FileReader(); r.onload = () => cb(r.result); r.readAsText(f); };
+$('open').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; if (f) readFile(f, txt => loadSVG(txt, f.name)); };
+$('openBg').onclick = () => $('bgfile').click();
+$('bgfile').onchange = e => { const f = e.target.files[0]; if (!f) return; bgURL = URL.createObjectURL(f); $('bgMode').value = 'image'; P.bgMode = 'image'; applyPreview(); };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => {
+  e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return;
+  if (/svg/.test(f.type) || /\.svg$/i.test(f.name)) readFile(f, txt => loadSVG(txt, f.name));
+  else if (f.type.startsWith('image/')) { bgURL = URL.createObjectURL(f); $('bgMode').value = 'image'; P.bgMode = 'image'; applyPreview(); }
+});
+
+/* ---------- export ---------- */
+$('export').onclick = async () => {
+  const b = $('export'); b.disabled = true; const wasPlaying = playing; playing = false;
+  const fps = +P.fps, n = Math.round(total() * fps), z = new JSZip();
+  const ec = document.createElement('canvas'); ec.width = W; ec.height = H; const ex = ec.getContext('2d');
+  const name = `${fileBase}_${W}x${H}_${fps}fps`;
+  for (let i = 0; i < n; i++) {
+    renderTo(ex, i / fps);
+    const blob = await new Promise(r => ec.toBlob(r, 'image/png'));
+    z.file(`${name}/${String(i).padStart(5, '0')}.png`, blob);
+    if (i % 5 === 0) { b.textContent = `Rendering ${i + 1}/${n}…`; draw(i / fps); await new Promise(r => setTimeout(r)); }
+  }
+  b.textContent = 'Zipping…';
+  const out = await z.generateAsync({ type: 'blob' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(out); a.download = name + '.zip'; a.click();
+  b.textContent = 'Export PNG sequence (.zip)'; b.disabled = false; playing = wasPlaying; t0 = performance.now() - curT * 1000;
+};
+</script>
+</body>
+</html>

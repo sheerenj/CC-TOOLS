@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anemoia · Decay Engine</title>
+<!-- ════════════════════════════════════════════════════════════════════════
+     ANEMOIA · memory decay engine (personal practice — sheeren-tools.css)
+     A WebGL2 pipeline that ages an image the way the physical world does:
+       SOURCE  → photo A (+ optional layer B, double exposure)
+       LENS    → glass refraction · motion smear · defocus · mist / bloom / halation
+       DEVELOP → chemistry: exposure, cross-process, tone map, accent, solarise,
+                 light leaks, reticulation, vignette, ink + paper
+       PRINT   → reproduction: photocopy · offset CMYK · LED grid · inkjet, misregistration
+       COPIES  → generational loss: re-copy N times (drift, blur, contrast + colour creep)
+       SURFACE → full output res, always sharp: grain, paper fibre, frost speckle,
+                 dust, scratches, scanner artefacts
+     Rule of the look: the image is blurry, the surface is sharp.
+     All lengths are in "base px" (short side = 1080), so a 3× export looks the
+     same as the preview — only crisper.
+     ════════════════════════════════════════════════════════════════════════ -->
+<link rel="stylesheet" href="../../shared/sheeren-tools.css"/>
+<link rel="stylesheet" href="../anemoia.css"/>
+<style>
+  .hty-frame { background: #121212; overflow: hidden; }
+  #gl { display: block; width: 100%; height: 100%; }
+  .hty-stage.centre-tool #gl { cursor: crosshair; }
+  /* centre marker (smear / zoom / spin / focus point) */
+  .an-mark { position: absolute; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  .an-mark.show { opacity: 1; }
+  .an-mark::before, .an-mark::after { content: ''; position: absolute; background: #fff; mix-blend-mode: difference; }
+  .an-mark::before { left: -22px; top: -1px; width: 44px; height: 2px; }
+  .an-mark::after  { top: -22px; left: -1px; width: 2px; height: 44px; }
+  .an-mark i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; mix-blend-mode: difference; }
+  /* drop overlay */
+  .an-drop { position: absolute; inset: 14px; border: 1.5px dashed var(--ink); border-radius: 16px; display: grid; place-items: center; background: rgba(230,230,227,.82); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 5; }
+  .an-drop.show { opacity: 1; }
+  .an-drop .name { font-size: 15px; }
+  .an-drop .lbl { margin-top: 6px; display: block; text-align: center; }
+  /* busy pill (export) */
+  .an-busy { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; }
+  .an-busy.show { opacity: 1; }
+  /* chips with remove × (saved looks) */
+  .hty .chip .x { margin-left: 7px; opacity: .45; }
+  .hty .chip .x:hover { opacity: 1; }
+  .an-thumbs { display: flex; gap: 8px; }
+  .an-thumb { width: 54px; height: 54px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--field) center/cover no-repeat; flex-shrink: 0; }
+  .an-err { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 40px; font-size: 13px; color: var(--ink-2); }
+</style>
+</head>
+<body class="hty" data-anemoia="decay">
+
+  <!-- ═══ STAGE ═══ -->
+  <div class="hty-stage" id="stage">
+    <div class="hty-tele">
+      <div class="read"><span class="lbl">Look</span><b id="teleLook">Clean</b></div>
+      <div class="read"><span class="lbl">Seed</span><b id="teleSeed">0007</b></div>
+      <div class="read"><span class="lbl">Frame</span><b data-size-read>1080 × 1440</b></div>
+      <div style="display:flex;align-items:center;gap:6px;"><span class="hty-live"></span><span class="lbl">Live</span></div>
+    </div>
+    <div class="hty-canvas">
+      <div class="hty-frame" id="frame" data-w="1080" data-h="1440">
+        <canvas id="gl" width="1080" height="1440"></canvas>
+        <div class="an-mark" id="mark"><i></i></div>
+      </div>
+    </div>
+    <div class="an-drop" id="drop"><div><div class="name">Drop an image</div><span class="lbl">hold ⌥ to drop it into layer B</span></div></div>
+    <div class="an-busy" id="busy"><span class="pill ok"><span class="d"></span><span id="busyTxt">Rendering…</span></span></div>
+    <div class="an-err" id="err">This tool needs WebGL2. Open it in a current Chrome, Safari or Firefox.</div>
+  </div>
+
+  <!-- ═══ DOCK ═══ -->
+  <div class="hty-dock">
+    <div class="hty-rail" id="rail">
+      <div class="sp"></div>
+      <button class="vbtn" id="undo" title="Undo ⌘Z"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 8"/></svg></button>
+      <button class="vbtn" id="redo" title="Redo ⇧⌘Z"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M21 13a9 9 0 1 1-3-7.7L21 8"/></svg></button>
+      <div class="hty-rail-sep"></div>
+      <div class="hty-zoom">
+        <button class="vbtn" data-zoom="out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+        <b data-zoom-level>100%</b>
+        <button class="vbtn" data-zoom="in" title="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="vbtn" data-zoom="reset" title="Fit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      </div>
+    </div>
+
+    <div class="hty-panel"><div class="hty-panel-inner" id="panels"></div></div>
+
+    <div class="hty-main">
+      <div class="hty-chip"><div class="nm">Anemoia</div><div class="lbl">Decay engine</div></div>
+      <div class="hty-tools">
+        <button class="tbtn active" title="Pan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V7a2 2 0 0 0-4 0M14 9V5a2 2 0 0 0-4 0v2M10 9V5a2 2 0 0 0-4 0v9"/><path d="M6 14l-1.5-1.5a2 2 0 0 0-3 3L6 21h8a4 4 0 0 0 4-4v-6a2 2 0 0 0-4 0"/></svg></button>
+        <button class="tbtn" title="Centre" id="centreTool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+      </div>
+      <div class="an-actions">
+        <button class="icon-btn" id="mutateBtn" title="Mutate (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+        <button class="icon-btn" id="compareBtn" title="Hold to see the source (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7z" fill="currentColor" stroke="none" opacity=".35"/></svg></button>
+        <button class="btn" id="exportBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>Export</button>
+      </div>
+    </div>
+  </div>
+
+<script src="../../shared/tool-ui.js"></script>
+<script src="../anemoia.js"></script>
+<script>
+'use strict';
+/* ═══════════════════════════════ SHADERS ═══════════════════════════════ */
+const VERT = `#version 300 es
+in vec2 aPos; out vec2 vUv;
+void main(){ vUv = aPos*.5+.5; gl_Position = vec4(aPos,0.,1.); }`;
+
+const COMMON = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv; out vec4 o;
+uniform vec2 uRes; uniform float uSeed;
+#define PI 3.14159265
+float U(){ return min(uRes.x,uRes.y)/1080.; }            // one base px in real px
+vec2 BP(){ return gl_FragCoord.xy/U(); }                  // resolution-independent px coords
+vec2 SD(){ return vec2(fract(uSeed*.1031)*97., fract(uSeed*.0973)*89.); }
+mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
+float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+vec2 hash22(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); p3+=dot(p3,p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
+  return mix(mix(hash12(i),hash12(i+vec2(1,0)),u.x), mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),u.x), u.y); }
+float fbm(vec2 p){ float s=0., a=.5; mat2 m=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<5;i++){ s+=a*vnoise(p); p=m*p+7.3; a*=.5; } return s/.97; }
+vec2 worley(vec2 p){ vec2 i=floor(p), f=fract(p); float d1=8., d2=8.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 r=g+hash22(i+g)-f; float d=dot(r,r);
+    if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d; }
+  return sqrt(vec2(d1,d2)); }
+float luma(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
+vec3 hueRot(vec3 c, float a){
+  const mat3 toY=mat3(.299,.596,.211, .587,-.274,-.523, .114,-.322,.312);
+  const mat3 toR=mat3(1.,1.,1., .956,-.272,-1.106, .621,-.647,1.703);
+  vec3 y=toY*c; float ch=length(y.yz); if(ch<1e-5) return c;
+  float h=atan(y.z,y.y)+a; return toR*vec3(y.x, ch*cos(h), ch*sin(h)); }
+vec3 blurLod(sampler2D t, vec2 uv, float l){ vec2 px=exp2(l)/uRes;
+  return textureLod(t,uv,l).rgb*.4 + (textureLod(t,uv+px*vec2(.7,.7),l).rgb + textureLod(t,uv+px*vec2(-.7,.7),l).rgb
+       + textureLod(t,uv+px*vec2(.7,-.7),l).rgb + textureLod(t,uv+px*vec2(-.7,-.7),l).rgb)*.15; }
+`;
+
+/* 1 · SOURCE — cover-fit photo A, optional double exposure with B */
+const FS_SOURCE = COMMON + `
+uniform sampler2D uA, uB; uniform vec2 uASz, uBSz; uniform vec4 uAT, uBT;
+uniform float uBOn, uBMix; uniform int uBBlend;
+vec2 cover(vec2 uv, vec2 sz, vec4 t){
+  float fa=uRes.x/uRes.y, ia=sz.x/sz.y;
+  vec2 p=(uv-.5)*vec2(fa,1.); p-=t.yz*vec2(fa,1.)*.5; p=rot(-t.w)*p; p/=t.x; p/=max(fa/ia,1.);
+  return vec2(p.x/ia, p.y)+.5; }
+vec3 blend(vec3 a, vec3 b, int m){
+  if(m==0) return 1.-(1.-a)*(1.-b);
+  if(m==1) return a*b;
+  if(m==2) return max(a,b);
+  if(m==3) return mix(2.*a*b, 1.-2.*(1.-a)*(1.-b), step(.5,a));
+  if(m==4) return abs(a-b);
+  return min(a+b,1.); }
+void main(){
+  vec3 a=texture(uA, cover(vUv,uASz,uAT)).rgb;
+  if(uBOn>.5){ vec3 b=texture(uB, cover(vUv,uBSz,uBT)).rgb; a=mix(a, blend(a,b,uBBlend), uBMix); }
+  o=vec4(a,1.); }`;
+
+/* 2 · LENS — glass refraction + directional smear */
+const FS_LENS = COMMON + `
+uniform sampler2D uT;
+uniform int uGlass; uniform float uGA, uGS;
+uniform int uSmear; uniform float uSA, uSAng, uStreak, uTrails; uniform vec2 uC;
+float fn(vec2 q){ return vnoise(q)*.65+vnoise(q*2.1+5.)*.35; }
+vec2 curl(vec2 q){ float e=.05; return vec2(fn(q+vec2(0,e))-fn(q-vec2(0,e)), -(fn(q+vec2(e,0))-fn(q-vec2(e,0))))/(2.*e); }
+vec2 glassOff(){
+  vec2 P=BP()/uGS+SD(); vec2 d=vec2(0);
+  if(uGlass==1){            // frosted: per-pixel scatter + slow wobble
+    d=(hash22(gl_FragCoord.xy+SD())-.5)*.03*uGA + (vec2(fbm(P*.008),fbm(P*.008+5.2))-.5)*.035*uGA;
+  } else if(uGlass==2){     // wet: droplets that refract (invert) + fog between them
+    vec2 q=P*.025; vec2 i=floor(q), f=fract(q); float best=9.; vec2 dv=vec2(0);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 rv=g+hash22(i+g)-f; float r=hash12(i+g+7.)*.42+.08;
+      float m=length(rv)/r; if(m<1. && m<best){ best=m; dv=rv/r; } }
+    float inDrop=step(best,1.);
+    d = -dv*(1.-best*best)*.05*uGA*inDrop + (hash22(gl_FragCoord.xy+SD())-.5)*.02*uGA*(1.-inDrop*.85);
+  } else if(uGlass==3){     // reeded / fluted
+    float w=28.; float ph=fract(P.x/w)-.5; d.x=ph*.11*uGA; d.y=(vnoise(P*.01)-.5)*.01*uGA;
+  } else if(uGlass==4){     // pebbled (shower glass)
+    vec2 q=P*.035; float e=.04; float h0=fbm(q);
+    d=vec2(fbm(q+vec2(e,0))-h0, fbm(q+vec2(0,e))-h0)/e*.03*uGA;
+  } else if(uGlass==5){     // liquid: domain-warped melt
+    vec2 q=P*.0018; vec2 w=vec2(fbm(q),fbm(q+3.1));
+    d=(vec2(fbm(q+w*2.2+1.7), fbm(q+w*2.2+9.2))-.5)*.3*uGA;
+  }
+  d.x/=uRes.x/uRes.y; return d; }
+void main(){
+  vec2 gOff=glassOff();
+  float gpx = uGlass==1 ? 1.+uGA*6. : uGlass==2 ? 1.+uGA*2. : uGlass==4 ? 1.+uGA*3. : 1.;
+  float lod=log2(max(1., gpx*U()));
+  if(uSmear==0 || uSA<=0.){ o=vec4(textureLod(uT, vUv+gOff, lod).rgb,1.); return; }
+  lod=max(lod, log2(max(1., uSA*.3*uRes.y/48.)));
+  float fa=uRes.x/uRes.y; vec2 p=(vUv-.5)*vec2(fa,1.), c=(uC-.5)*vec2(fa,1.);
+  vec2 dir=vec2(cos(uSAng),sin(uSAng)), perp=vec2(-dir.y,dir.x);
+  float len=uSA*.6;
+  if(uSmear==1){ float row=dot(BP(),perp);
+    float n=vnoise(vec2(row*.018,3.)+SD())*.55+vnoise(vec2(row*.09,9.)+SD())*.3+vnoise(vec2(row*.6,1.)+SD())*.15;
+    len*=mix(1., pow(n,1.6)*2.6, uStreak); }
+  float jit=hash12(gl_FragCoord.xy+SD()*.37);
+  vec3 acc=vec3(0); float ws=0.; vec2 qf=p;
+  const int N=48;
+  for(int i=0;i<N;i++){
+    float t=(float(i)+jit)/float(N); vec2 q;
+    if(uSmear==1)      q=p+dir*len*(t-.2);
+    else if(uSmear==2) q=c+(p-c)*(1.-uSA*.5*t);
+    else if(uSmear==3) q=c+rot(uSA*1.2*(t-.5))*(p-c);
+    else if(uSmear==4) q=c+rot(uSA*.9*t)*(p-c)*(1.-uSA*.3*t);
+    else { vec2 g=curl(qf*2.6+SD()*.1); qf+=normalize(g+1e-4)*uSA*.5/float(N); q=qf; }
+    vec3 s=textureLod(uT, q/vec2(fa,1.)+.5+gOff, lod).rgb;
+    float w=mix(1., .15+pow(luma(s),2.2)*4., uTrails);
+    acc+=s*w; ws+=w; }
+  o=vec4(acc/ws,1.); }`;
+
+/* 3 · FOCUS — bokeh defocus, pro-mist diffusion, bloom, halation */
+const FS_FOCUS = COMMON + `
+uniform sampler2D uT;
+uniform float uDef, uSpot, uBokeh, uMist, uBloom, uThr, uHal; uniform vec3 uHalCol; uniform vec2 uC;
+void main(){
+  float fa=uRes.x/uRes.y; vec2 uv=vUv;
+  float R=uDef*uRes.y;
+  if(uSpot>0.){ float d=length((uv-uC)*vec2(fa,1.)); R*=mix(1., smoothstep(.04,.75,d)*1.8, uSpot); }
+  vec3 c;
+  if(R<.75) c=texture(uT,uv).rgb;
+  else { float lod=max(0., log2(R/5.)); float jr=hash12(gl_FragCoord.xy+SD())*6.2832;
+    vec3 acc=vec3(0); float ws=0.;
+    for(int i=0;i<56;i++){ float r=sqrt((float(i)+.5)/56.); float th=float(i)*2.39996+jr;
+      vec3 s=textureLod(uT, uv+vec2(cos(th),sin(th))*r*R/uRes, lod).rgb;
+      float w=1.+uBokeh*pow(luma(s),4.)*14.; acc+=s*w; ws+=w; }
+    c=acc/ws; }
+  float L0=log2(U());
+  vec3 g=vec3(0), h=vec3(0);
+  for(int i=0;i<5;i++){ float l=2.+float(i)+L0; vec3 s=blurLod(uT,uv,l);
+    vec3 b=max(s-uThr,0.)/(1.-uThr+.001); g+=b*(.5+float(i)*.15); if(i>=2) h+=b; }
+  g/=5.; h/=3.;
+  vec3 wide=blurLod(uT,uv,4.5+L0);
+  c=mix(c, max(c,wide), uMist*.85);
+  c+=g*uBloom*1.7;
+  c+=luma(h)*uHalCol*uHal*1.6;
+  o=vec4(c,1.); }`;
+
+/* 4 · DEVELOP — chemistry */
+const FS_DEVELOP = COMMON + `
+uniform sampler2D uT;
+uniform float uExp, uCon, uBlow, uSat, uHue, uCross;
+uniform int uTone; uniform float uToneMix; uniform vec3 uSh, uMd, uHi;
+uniform vec3 uInk, uPaper;
+uniform float uAcc, uAccTol; uniform vec3 uAccCol;
+uniform float uSolar, uLeak; uniform vec3 uLeakCol;
+uniform float uBlotch, uBlotchSc, uVig;
+vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
+  vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y);
+  return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)), d/(q.x+1e-10), q.x); }
+void main(){
+  float fa=uRes.x/uRes.y; vec2 P=BP();
+  vec3 c0=texture(uT,vUv).rgb;
+  vec3 c=c0*exp2(uExp);
+  c=hueRot(c,uHue);
+  c=vec3(pow(max(c.r,0.),1.-uCross*.35), pow(max(c.g,0.),1.+uCross*.06), mix(c.b,.2+c.b*.6,uCross));
+  c=(c-.5)*uCon+.5;
+  c=mix(vec3(luma(c)),c,uSat);
+  c*=1.+uBlow*1.1; c=mix(c,vec3(1.),smoothstep(.8-uBlow*.45,1.1,luma(c))*uBlow);
+  c=clamp(c,0.,1.);
+  c=mix(c,1.-abs(1.-2.*c),uSolar);
+  float L=luma(c);
+  if(uTone>0){ vec3 m = uTone==1 ? mix(uSh,uHi,smoothstep(0.,1.,L)) : (L<.5 ? mix(uSh,uMd,L*2.) : mix(uMd,uHi,L*2.-1.)); c=mix(c,m,uToneMix); }
+  if(uAcc>0.){ vec3 h0=rgb2hsv(clamp(c0,0.,1.)), ha=rgb2hsv(uAccCol); float dh=abs(h0.x-ha.x); dh=min(dh,1.-dh);
+    float m=smoothstep(uAccTol,uAccTol*.35,dh)*smoothstep(.06,.28,h0.y);
+    c=mix(c, clamp(uAccCol*(.3+h0.z*1.15),0.,1.), m*uAcc); }
+  if(uLeak>0.){ vec3 lk=vec3(0);
+    for(int i=0;i<3;i++){ float a=hash12(SD()+float(i)*3.7)*6.2832; vec2 ctr=vec2(.5)+vec2(cos(a),sin(a))*vec2(.62,.7);
+      vec2 dv=rot(-a)*((vUv-ctr)*vec2(fa,1.)); float e=exp(-dot(dv*vec2(2.2,1.1),dv*vec2(2.2,1.1))*(2.+float(i)*1.5));
+      vec3 col= i==0 ? uLeakCol : i==1 ? mix(uLeakCol,vec3(1.,.86,.45),.6) : mix(uLeakCol,vec3(1.,.12,.22),.55);
+      lk+=col*e*(1.-float(i)*.2); }
+    c=1.-(1.-c)*(1.-clamp(lk*uLeak*1.3,0.,1.)); }
+  if(uBlotch>0.){ vec2 q=P*.0035/uBlotchSc+SD();
+    float spots=smoothstep(.6,.84,fbm(q*5.+4.)); float mott=fbm(q*14.); float halo=smoothstep(.45,.7,fbm(q*2.5));
+    c*=1.+(mott-.5)*uBlotch*.25;
+    c=mix(c,c+vec3(.08,.05,.03),halo*uBlotch*.5);
+    c=mix(c,c*vec3(.62,.52,.5),spots*uBlotch*.7); }
+  vec2 dv=(vUv-.5)*vec2(fa,1.); float d=length(dv)/length(vec2(fa,1.)*.5); d+=(fbm(P*.003+SD())-.5)*.3;
+  c*=mix(1.,1.-smoothstep(.4,1.05,d),uVig);
+  c=mix(uInk,uPaper,clamp(c,0.,1.));
+  o=vec4(c,1.); }`;
+
+/* 5 · PRINT — reproduction process */
+const FS_PRINT = COMMON + `
+uniform sampler2D uT; uniform int uMode; uniform float uAmt, uCell, uMis, uMisAng; uniform vec3 uInk, uPaper;
+vec4 cmyk(vec3 c){ float k=1.-max(c.r,max(c.g,c.b)); return vec4((1.-c-k)/max(1.-k,.001),k); }
+void main(){
+  float L0=log2(U());
+  vec2 md=vec2(cos(uMisAng),sin(uMisAng))*uMis*U()/uRes;
+  vec3 base=vec3(texture(uT,vUv+md).r, texture(uT,vUv).g, texture(uT,vUv-md).b);
+  vec3 c=base;
+  if(uMode==1){                 // photocopy
+    float L=luma(base), Lb=luma(blurLod(uT,vUv,3.+L0));
+    float t=L+(L-Lb)*1.8+(vnoise(BP()*.7+SD())-.5)*.16+(vnoise(BP()*.05+SD())-.5)*.12;
+    float k=smoothstep(.3,.6,t);
+    k-=step(.982,hash12(floor(BP()*.8)+SD()))*.7*k;
+    k=mix(k,k*.75,step(.92,vnoise(vec2(BP().y*.08,2.)+SD()))*.6);
+    vec3 tone=mix(uInk,uPaper,k);
+    c=mix(tone, mix(uInk,uPaper,clamp(base*(k/max(L,.05)),0.,1.)), .3);
+  } else if(uMode==2){          // offset CMYK halftone
+    vec4 angs=vec4(15.,75.,0.,45.)*PI/180.; vec3 rgb=uPaper;
+    for(int k=0;k<4;k++){
+      float a=angs[k]; vec2 Pq=rot(a)*BP()/uCell; vec2 ci=floor(Pq)+.5;
+      vec2 off = k==0 ? vec2(1.,0.) : k==1 ? vec2(-.6,.8) : k==2 ? vec2(0.,-1.) : vec2(0.);
+      vec2 cuv=(rot(-a)*(ci*uCell)*U()+off*uMis*U())/uRes;
+      vec3 s=textureLod(uT,cuv,max(0.,log2(uCell*U())-.5)).rgb;
+      float v=cmyk(s)[k]; float dist=length(fract(Pq)-.5); float r=sqrt(v)*.71;
+      float aa=fwidth(dist)+.02; float dt=1.-smoothstep(r-aa,r+aa,dist);
+      vec3 ink= k==0 ? vec3(0.,.66,.93) : k==1 ? vec3(.93,0.,.55) : k==2 ? vec3(1.,.93,0.) : uInk;
+      rgb*=mix(vec3(1.),ink/max(uPaper,vec3(.05)),dt*.96); }
+    c=rgb;
+  } else if(uMode==3){          // LED grid
+    float cell=uCell*1.4; vec2 Pq=BP()/cell; vec2 ci=floor(Pq); vec3 acc=vec3(0);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 cc=ci+vec2(x,y);
+      vec3 s=textureLod(uT,(cc+.5)*cell*U()/uRes,log2(cell*U())).rgb; float lit=smoothstep(.2,.9,luma(s));
+      vec2 dp=Pq-(cc+.5); float sq=max(abs(dp.x),abs(dp.y));
+      float core=1.-smoothstep(.24,.5,sq); float glow=exp(-dot(dp,dp)*1.8);
+      acc+=s*(core*(.7+lit*.9)+glow*.45*lit); }
+    acc*=.92+.16*hash12(ci+SD());
+    c=mix(base*.75,acc*.85,.7);
+  } else if(uMode==4){          // inkjet
+    vec3 s=blurLod(uT,vUv,.8+L0);
+    float row=BP().y; float bn=vnoise(vec2(1.,row*.025)+SD());
+    s*=1.-step(.8,bn)*.13-(.5+.5*sin(row*PI/max(uCell*.35,1.)))*.05;
+    vec2 q=floor(BP()/max(uCell*.18,.5));
+    vec3 th=vec3(hash12(q+SD()),hash12(q+SD()+1.3),hash12(q+SD()+2.7));
+    vec3 dd=step(th,s); c=mix(s, mix(uInk,uPaper,dd), .5);
+  }
+  o=vec4(mix(base,c,uAmt),1.); }`;
+
+/* 6 · COPY — one generation of loss (run N times) */
+const FS_COPY = COMMON + `
+uniform sampler2D uT; uniform float uGen, uLoss, uDrift, uCreep, uCC; uniform vec3 uInk, uPaper;
+void main(){
+  float g=uGen+1.; vec2 h=hash22(vec2(g*13.1, fract(uSeed*.37)*91.+g))-.5;
+  float fa=uRes.x/uRes.y; vec2 p=(vUv-.5)*vec2(fa,1.);
+  p=rot(h.y*.006*uDrift)*p*(1.+h.x*.008*uDrift);
+  vec2 uv=p/vec2(fa,1.)+.5+h*uDrift*2.*U()/uRes;
+  vec3 acc=vec3(0); float jr=hash12(vec2(g,3.))*6.2832;
+  for(int i=0;i<8;i++){ float a=jr+float(i)*2.39996, r=sqrt((float(i)+.5)/8.)*uLoss*U(); acc+=texture(uT,uv+vec2(cos(a),sin(a))*r/uRes).rgb; }
+  vec3 c=acc/8.;
+  vec3 t=(c-uInk)/max(uPaper-uInk,vec3(.05));
+  t=clamp((t-.5)*(1.+uCreep*.22)+.5+.02*uCreep,0.,1.);
+  t=hueRot(t,uCC*.1*(h.x+.3)); t=mix(vec3(luma(t)),t,1.-uCC*.06);
+  t+=(hash12(gl_FragCoord.xy+g*17.)-.5)*.035*min(uLoss,3.)/3.;
+  o=vec4(mix(uInk,uPaper,clamp(t,0.,1.)),1.); }`;
+
+/* 7 · SURFACE — physical skin at full output resolution. Everything here is modelled on
+   the real thing (silver grains, lit paper tooth, refracting droplets, dust with a size and
+   focus spread) rather than drawn as noise, because noise is what reads as digital. */
+const FS_SURFACE = COMMON + `
+uniform sampler2D uT;
+uniform float uGrain, uGrainSz, uGrainCol;
+uniform float uPaperTex, uFibre, uFibreAng;
+uniform float uFrost, uFrostDen, uFrostSz;
+uniform float uLAng;
+uniform float uDust, uScratch, uScan;
+float AA(){ return .6/U(); }                                   // ~half a real pixel, in base px
+
+// Grain, the way film actually makes an image: light is carried by grains. A pixel's value is
+// the fraction of it covered by grains (Boolean model, Newson et al. 2017), with grain counts
+// drawn from a Poisson process tuned so the mean reproduces the tone exactly. Coverage is
+// integrated over 4 sub-samples of the pixel footprint, so grains finer than a pixel average
+// into true fine texture instead of hard noise. Grains bunch in loose clumps.
+uniform float uClump;
+const vec2 SS[4]=vec2[4](vec2(.125,.375),vec2(-.375,.125),vec2(-.125,-.375),vec2(.375,-.125));
+float grainLayer(vec2 P, float u, float r, float sd){
+  float cs=r*2.4; vec2 ci=floor(P/cs); float e=.18/U();
+  float lam=-log(1.-clamp(u,.004,.988))*cs*cs/(PI*r*r*1.0675);
+  vec4 keep=vec4(1.);
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 cc=ci+vec2(x,y)+sd*131.;
+    float lc=lam*max(.05,1.+(vnoise(cc*.3)-.5)*uClump*1.6);
+    float lim=exp(-lc), pr=1.; int n=0;
+    for(int k=0;k<14;k++){ pr*=hash12(cc*1.37+float(k)*7.13+SD()); if(pr<lim) break; n++; }
+    for(int k=0;k<14;k++){ if(k>=n) break;
+      vec2 hs=hash22(cc+float(k)*13.7+SD()*1.3); vec2 gp=(cc-sd*131.+hs)*cs; float gr=r*(.55+.9*hash12(hs*91.7+3.));
+      vec2 d=P-gp; if(dot(d,d)>(gr+1.)*(gr+1.)) continue;
+      for(int s=0;s<4;s++) keep[s]*=smoothstep(gr-e,gr+e,length(d+SS[s]/U())); } }
+  return 1.-dot(keep,vec4(.25)); }
+vec3 grain(vec3 c, vec2 P){
+  vec3 u=clamp(c,0.,1.); float r=.36*uGrainSz;
+  vec3 g=vec3(0);
+  if(uGrainCol<.999){ float L=luma(u); g+=(u+grainLayer(P,L,r,0.)-L)*(1.-uGrainCol); }       // one silver layer
+  if(uGrainCol>.001) g+=vec3(grainLayer(P,u.r,r*1.05,1.),grainLayer(P,u.g,r*.88,2.),grainLayer(P,u.b,r*1.25,3.))*uGrainCol;   // three dye layers
+  return mix(c,g,uGrain*.6); }
+
+// paper: a height field, lit, so the tooth is felt rather than printed
+float paperH(vec2 P){
+  float h=(fbm(P*.32+SD())*.55+vnoise(P*1.25+SD()*2.)*.35+fbm(P*.01+SD()+5.)*.5)*uPaperTex;
+  if(uFibre>0.){ vec2 q=rot(uFibreAng)*P;
+    float f1=vnoise(vec2(q.x*.45,q.y*.01)+SD()), f2=vnoise(vec2(q.x*1.1,q.y*.022)+SD()+3.);
+    h+=(smoothstep(.65,.95,f1)*.35+smoothstep(.75,.98,f2)*.2)*uFibre; }
+  return h; }
+
+void main(){
+  vec2 uv=vUv; vec2 P=BP(); float aa=AA(); vec2 Ld=vec2(cos(uLAng),sin(uLAng));
+  if(uScan>0.){ float band=floor(P.y/34.); if(hash12(vec2(band,5.)+SD())<uScan*.08) uv.x+=(hash12(vec2(band,9.)+SD())-.5)*.01*uScan; }
+  vec3 c=texture(uT,uv).rgb;
+
+  // condensation: each droplet is a tiny lens showing an inverted view of what is behind it,
+  // with a dark meniscus away from the light and a pin-point highlight towards it
+  if(uFrost>0.){ for(int k=0;k<3;k++){ float s=(3.+float(k)*5.5)*uFrostSz; vec2 q=P/s; vec2 i=floor(q);
+      float pk= k==0 ? .7 : k==1 ? .4 : .14;
+      if(hash12(i+float(k)*17.+SD())<uFrostDen*pk){
+        float hs=hash12(i+5.+float(k)); float r=s*(.1+.28*hs*hs);
+        vec2 dp=(fract(q)-(.25+hash22(i+SD()+float(k)*31.)*.5))*s; float d=length(dp);
+        if(d<r+aa){ vec2 n2=dp/r; float m=1.-smoothstep(r-aa,r+aa,d);
+          vec3 bg=textureLod(uT,uv-dp*3.2*U()/uRes,1.5).rgb*1.04+.015;
+          float rim=smoothstep(.5,1.,length(n2)); bg*=1.-rim*(.25+.35*max(0.,dot(normalize(n2+1e-4),-Ld)));
+          vec2 sp=n2-Ld*.42; bg+=exp(-dot(sp,sp)*60.)*.55;
+          c=mix(c,bg,m*uFrost*(.55+.45*hash12(i+9.))); } } } }
+
+  if(uGrain>0.) c=grain(c,P);
+
+  if(uPaperTex>0.||uFibre>0.){ float e=.8; float h0=paperH(P), hx=paperH(P+vec2(e,0.)), hy=paperH(P+vec2(0.,e));
+    vec3 n=normalize(vec3((h0-hx)*1.6,(h0-hy)*1.6,1.)); float lit=dot(n,normalize(vec3(Ld,1.3)))-1.3/length(vec3(Ld,1.3));
+    float L=luma(c); c*=1.+lit*.6*(.4+.6*L);                          // raking light on the tooth
+    c*=1.+(fbm(P*.6+SD()+9.)-.5)*uPaperTex*.07*(1.-L);                // uneven ink take-up in the darks
+    if(uFibre>0.){ vec2 q=rot(uFibreAng)*P; float f3=vnoise(vec2(q.x*1.3,q.y*.02)+SD()+11.);
+      c=mix(c,c*vec3(1.04,1.02,.98)+.02,smoothstep(.76,.95,f3)*uFibre*.5); } }
+
+
+  // dust: power-law sizes (lots of specks, few flakes), irregular, some out of focus,
+  // mostly light (dirt on the negative prints white), varying opacity
+  if(uDust>0.){
+    for(int l=0;l<2;l++){ float cell= l==0 ? 16. : 120.; vec2 q=P/cell; vec2 i=floor(q); float fl=float(l);
+      if(hash12(i+SD()+2.+fl*7.)<uDust*(l==0 ? .1 : .3)){
+        float hs=hash12(i+SD()+4.+fl); float rr= l==0 ? .35+1.2*hs*hs : 1.2+5.5*hs*hs*hs;
+        vec2 dp=P-(i+.2+.6*hash22(i+SD()+fl*9.))*cell; float an=atan(dp.y,dp.x);
+        float wob=1.+(vnoise(vec2(an*1.3+hs*40.,hs*9.))-.5)*.9*fl;
+        float soft=aa+rr*(.05+.6*hash12(i+11.+fl)*hash12(i+12.));
+        float a=(1.-smoothstep(rr*wob-soft,rr*wob+soft,length(dp)))*(.3+.6*hash12(i+17.+fl));
+        c= hash12(i+8.+fl)>.3 ? c+(1.-c)*a*.85 : c*(1.-a*.75); } }
+    vec2 i2=floor(P/300.);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 cc=i2+vec2(x,y);
+      if(hash12(cc+SD()+40.)<uDust*.12){ vec2 a0=(cc+hash22(cc+1.))*300.; float ang=hash12(cc+2.)*6.2832, len=50.+hash12(cc+3.)*170.;
+        vec2 dir=vec2(cos(ang),sin(ang)), pp=vec2(-dir.y,dir.x), rp=P-a0; float t=dot(rp,dir);
+        if(t>-4.&&t<len+4.){ float tt=clamp(t/len,0.,1.);
+          float off=(vnoise(vec2(tt*2.5+hash12(cc+5.)*20.,1.))-.5)*len*.5+(vnoise(vec2(tt*9.,cc.x))-.5)*6.;
+          float wd=(.35+.35*hash12(cc+6.))*(1.-.5*abs(2.*tt-1.)), sf=aa+.4*hash12(cc+7.);
+          float a=(1.-smoothstep(wd-sf,wd+sf,abs(dot(rp,pp)-off)))*smoothstep(-2.,2.,t)*smoothstep(len+2.,len-2.,t);
+          a*=(.25+.4*hash12(cc+8.))*(.5+.5*vnoise(vec2(tt*6.,cc.y)));
+          c= hash12(cc+9.)>.4 ? c+(1.-c)*a : c*(1.-a); } } } }
+
+  // scratches: long, hair-thin, wavering, intermittent, sometimes doubled
+  if(uScratch>0.){ float bw=70., b=floor(P.x/bw), hb=hash12(vec2(b,1.)+SD());
+    if(hb<uScratch*.3){ float x=(b+.3+.4*hash12(vec2(b,2.)+SD()))*bw+(vnoise(vec2(P.y*.003,b))-.5)*14.;
+      float vis=smoothstep(.35,.65,vnoise(vec2(b*7.,P.y*.005))); float wd=.3+.3*hash12(vec2(b,3.));
+      float ln=1.-smoothstep(wd-aa,wd+aa,abs(P.x-x)); ln+=(1.-smoothstep(wd-aa,wd+aa,abs(P.x-x-2.6)))*step(.6,hash12(vec2(b,4.)))*.5;
+      float a=clamp(ln,0.,1.)*vis*(.15+.35*uScratch);
+      c= hash12(vec2(b,5.))>.25 ? c+(1.-c)*a : c*(1.-a*.7); } }
+  if(uScan>0.){ c*=1.+((vnoise(vec2(P.x*.9,0.)+SD())-.5)*.03+(vnoise(vec2(P.x*.05,3.)+SD())-.5)*.06)*uScan;
+    c+=exp(-pow((P.y-hash12(SD())*uRes.y/U())/6.,2.))*uScan*.1*vec3(.9,1.,1.1); }
+  o=vec4(max(c,0.),1.); }`;
+
+/* 8 · FINISH — the scanner: a touch of optical softness, lateral colour fringing towards the
+   corners and a film shoulder instead of a hard digital clip */
+const FS_FINISH = COMMON + `
+uniform sampler2D uT; uniform float uMtf, uFringe;
+vec3 soft(vec2 uv, float sg){ if(sg<.05) return texture(uT,uv).rgb; vec3 a=vec3(0); float ws=0.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 d=vec2(x,y); float w=exp(-dot(d,d)/(2.*sg*sg)); a+=texture(uT,uv+d/uRes).rgb*w; ws+=w; }
+  return a/ws; }
+void main(){
+  float fa=uRes.x/uRes.y; vec2 dc=vUv-.5; float r2=dot(dc*vec2(fa,1.),dc*vec2(fa,1.));
+  vec2 fr=dc*uFringe*r2*6.*U()/min(uRes.x,uRes.y);
+  float sg=uMtf*.8*U();
+  vec3 c=vec3(soft(vUv+fr,sg).r, soft(vUv,sg).g, soft(vUv-fr,sg).b);
+  c=mix(c,.86+.14*(1.-exp(-(c-.86)/.14)),step(.86,c));
+  c+=(hash12(gl_FragCoord.xy*1.37+3.)-.5)/255.;
+  o=vec4(clamp(c,0.,1.),1.); }`;
+
+const FS_COPYOUT = COMMON + `uniform sampler2D uT; void main(){ o=vec4(texture(uT,vUv).rgb,1.); }`;
+
+/* ═══════════════════════════════ PARAMETERS ═══════════════════════════════ */
+const R=(k,l,min,max,step,d)=>({t:'r',k,l,min,max,step,d});
+const S=(k,l,opts,d=0)=>({t:'s',k,l,opts,d});
+const G=(k,l,opts,d=0)=>({t:'g',k,l,opts,d});
+const C=(k,l,d)=>({t:'c',k,l,d});
+
+const IC = {
+  look:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  source:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L5 20"/>',
+  lens:'<circle cx="12" cy="12" r="9"/><path d="M12 3l3 7M21 12l-7 3M12 21l-3-7M3 12l7-3"/>',
+  develop:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7 15h10"/>',
+  print:'<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
+  surface:'<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>',
+  export:'<path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+  dot:'<circle cx="12" cy="12" r="3"/>',
+  grid:'<path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  wave:'<path d="M3 12c3-6 6 6 9 0s6 6 9 0"/>',
+  drop:'<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  grain:'<circle cx="6" cy="7" r="1"/><circle cx="12" cy="6" r="1"/><circle cx="18" cy="8" r="1"/><circle cx="8" cy="13" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="19" cy="16" r="1"/><circle cx="6" cy="18" r="1"/><circle cx="12" cy="18" r="1"/>',
+  key:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]||IC.dot}</svg>`;
+
+const TABS = [
+  { key:'look', label:'Look', groups:[ {custom:'looks'}, {custom:'master'}, {custom:'seed'}, {custom:'mine'}, {custom:'keys'} ] },
+  { key:'source', label:'Source', groups:[
+    { h:'Image A', ic:'source', pre:'imgA', items:[ R('aZoom','Zoom',.25,4,.01,1), R('aX','Offset X',-1,1,.01,0), R('aY','Offset Y',-1,1,.01,0), R('aRot','Rotate',-180,180,1,0) ] },
+    { h:'Layer B · double exposure', ic:'copy', pre:'imgB', items:[
+      S('bBlend','Blend',[['0','Screen'],['1','Multiply'],['2','Lighten'],['3','Overlay'],['4','Difference'],['5','Add']],0),
+      R('bMix','Mix',0,1,.01,.5), R('bZoom','Zoom',.25,4,.01,1), R('bX','Offset X',-1,1,.01,0), R('bY','Offset Y',-1,1,.01,0), R('bRot','Rotate',-180,180,1,0) ] },
+    { custom:'canvas' } ] },
+  { key:'lens', label:'Lens', groups:[
+    { h:'Glass', ic:'grid', items:[ S('glass','Type',[['0','None'],['1','Frosted'],['2','Wet window'],['3','Reeded'],['4','Pebbled · shower'],['5','Liquid melt']],0),
+      R('glassAmt','Amount',0,1,.01,.4), R('glassScale','Scale',.2,4,.01,1) ] },
+    { h:'Motion', ic:'wave', items:[ S('smear','Smear',[['0','None'],['1','Pan · streaks'],['2','Zoom'],['3','Spin'],['4','Vortex'],['5','Flow field']],0),
+      R('smearAmt','Amount',0,1,.01,.3), R('smearAng','Angle',-180,180,1,0), R('streak','Streak variance',0,1,.01,.5), R('trails','Light trails',0,1,.01,.3),
+      R('cx','Centre X',0,1,.01,.5), R('cy','Centre Y',0,1,.01,.5) ], note:'Pick the <b style="font-weight:500">Centre</b> tool below and click the image to set the point that zoom, spin and the focus spot work around.' },
+    { h:'Defocus', ic:'lens', items:[ R('defocus','Radius',0,.2,.001,0), R('spot','Focus spot',0,1,.01,0), R('bokeh','Bokeh highlights',0,1,.01,.4) ] },
+    { h:'Glow', ic:'sun', items:[ R('mist','Mist · diffusion',0,1,.01,0), R('bloom','Bloom',0,1,.01,0), R('bloomThr','Threshold',0,1,.01,.6), R('halation','Halation',0,1,.01,0), C('halCol','Halation colour','#ff4a1c') ] } ] },
+  { key:'develop', label:'Develop', groups:[
+    { h:'Exposure', ic:'sun', items:[ R('exposure','Exposure',-2,2,.01,0), R('contrast','Contrast',.3,2,.01,1), R('blow','Blow-out',0,1,.01,0), R('sat','Saturation',0,2,.01,1), R('hue','Hue shift',-180,180,1,0), R('cross','Cross-process',0,1,.01,0) ] },
+    { h:'Tone map', ic:'develop', items:[ G('tone','Mode',[['0','Off'],['1','Duo'],['2','Tri']],0), R('toneMix','Mix',0,1,.01,1), C('cSh','Shadow','#1b2b2a'), C('cMd','Mid','#6f9a8c'), C('cHi','Highlight','#e7f2e6') ] },
+    { h:'Ink & paper', ic:'drop', items:[ C('ink','Ink · black point','#000000'), C('paper','Paper · white point','#ffffff') ] },
+    { h:'Accent spike', ic:'dot', items:[ R('accent','Amount',0,1,.01,0), C('accentCol','Accent','#6a4cff'), R('accentTol','Hue range',.02,.5,.01,.15) ], note:'Keeps one hue of the original alive in the accent colour, the rest follows the tone map.' },
+    { h:'Chemistry', ic:'develop', items:[ R('solar','Solarise',0,1,.01,0), R('leak','Light leak',0,1,.01,0), C('leakCol','Leak colour','#ff6a2a'),
+      R('blotch','Reticulation',0,1,.01,0), R('blotchScale','Blotch scale',.3,3,.01,1), R('vignette','Vignette',0,1,.01,0) ] } ] },
+  { key:'print', label:'Print', groups:[
+    { h:'Process', ic:'print', items:[ S('print','Process',[['0','None'],['1','Photocopy'],['2','Offset CMYK'],['3','LED grid'],['4','Inkjet']],0),
+      R('printAmt','Amount',0,1,.01,1), R('cell','Cell size',2,40,.5,8), R('misreg','Misregistration',0,16,.1,0), R('misAng','Misreg angle',-180,180,1,30) ] },
+    { h:'Generations', ic:'copy', items:[ R('gens','Copies',0,16,1,0), R('loss','Loss per copy',0,6,.1,1.5), R('drift','Drift',0,8,.1,1), R('creep','Contrast creep',0,1,.01,.3), R('colourCreep','Colour creep',0,1,.01,.2) ],
+      note:'Re-copies the print N times. Each pass drifts, blurs and pushes contrast, the way a flyer looks after the tenth photocopy.' } ] },
+  { key:'surface', label:'Surface', groups:[
+    { h:'Grain', ic:'grain', items:[ R('grain','Amount',0,1,.01,.15), R('grainSize','Size',.5,4,.01,.5), R('grainCol','Colour · dye layers',0,1,.01,.2), R('grainClump','Clumping',0,1,.01,.4) ],
+      note:'Real grain, not noise: the image is rebuilt out of grains, so highlights fill in solid and shadows break up into specks of light. Colour splits it into three dye layers, blue the coarsest, like colour negative film.' },
+    { h:'Paper', ic:'surface', items:[ R('paperTex','Texture',0,1,.01,0), R('fibre','Fibres',0,1,.01,0), R('fibreAng','Fibre angle',-180,180,1,90), R('lightAng','Light angle',-180,180,1,135) ],
+      note:'Light angle rakes across the paper tooth and lights the frost droplets.' },
+    { h:'Frost speckle', ic:'grain', items:[ R('frost','Amount',0,1,.01,0), R('frostDen','Density',0,1,.01,.4), R('frostSize','Size',.5,3,.01,1) ] },
+    { h:'Wear', ic:'sun', items:[ R('dust','Dust & hair',0,1,.01,0), R('scratch','Scratches',0,1,.01,0), R('scan','Scanner',0,1,.01,0) ] },
+    { h:'Scanner optics', ic:'lens', items:[ R('mtf','Softness',0,1,.01,.45), R('fringe','Colour fringe',0,1,.01,.3) ],
+      note:'The last step: a hair of optical softness, colour fringing toward the corners and a soft highlight roll-off. It is what makes the grain and dust sit <i>in</i> the picture instead of on top of it.' } ] },
+  { key:'export', label:'Export', groups:[ {custom:'export'} ] }
+];
+
+const SPECS = TABS.flatMap(t => t.groups.flatMap(g => g.items || []));
+SPECS.push(R('seed','Seed',1,9999,1,7), R('mut','Mutation',0,1,.01,.35), R('dream','Dream',0,2,.01,1), R('decay','Decay',0,2,.01,1));
+const SPEC = Object.fromEntries(SPECS.map(s => [s.k, s]));
+const DEFAULTS = Object.fromEntries(SPECS.map(s => [s.k, s.d]));
+const SOURCE_KEYS = new Set(['aZoom','aX','aY','aRot','bBlend','bMix','bZoom','bX','bY','bRot','mut','dream','decay','grainSize']);
+
+/* ═══════════════════════════════ LOOKS ═══════════════════════════════ */
+const LOOKS = {
+  'Clean': {},
+  'Fogged Palm': { glass:1, glassAmt:.55, defocus:.035, mist:.5, bloom:.45, bloomThr:.55, halation:.12, halCol:'#9fd8ff',
+    exposure:.15, contrast:.85, sat:.6, tone:2, toneMix:.85, cSh:'#0f2422', cMd:'#5f8f86', cHi:'#dff2ea', ink:'#14201f', paper:'#eef6f0',
+    accent:.65, accentCol:'#5a46ff', accentTol:.12, vignette:.25, misreg:2, gens:1, loss:1, drift:1,
+    grain:.3, grainCol:.2, paperTex:.15, frost:.7, frostDen:.55, dust:.15, seed:24 },
+  'Xerox Twirl': { smear:4, smearAmt:.7, trails:.4, cx:.5, cy:.55, defocus:.008, mist:.3, bloom:.35, bloomThr:.5,
+    exposure:-.1, contrast:1.3, blow:.15, tone:2, toneMix:1, cSh:'#3c1406', cMd:'#c4581f', cHi:'#fdf0dc',
+    blotch:.3, vignette:.15, ink:'#2a0d04', paper:'#f7ecd8', print:1, printAmt:.45, misreg:1, gens:3, loss:1.6, drift:1.5, creep:.5, colourCreep:.3,
+    grain:.3, paperTex:.3, dust:.35, seed:1999 },
+  'Shower Glass': { glass:4, glassAmt:.7, glassScale:1.4, defocus:.05, bokeh:.6, mist:.45, bloom:.5, bloomThr:.6, halation:.3, halCol:'#ff7a3a',
+    exposure:.1, contrast:1.15, sat:1.3, cross:.6, hue:-10, vignette:.55, ink:'#050806', paper:'#fffbe8',
+    print:2, printAmt:.25, cell:5, misreg:1.5, gens:1, grain:.35, grainCol:.5, paperTex:.2, dust:.1, scan:.2, seed:313 },
+  'Eindhoven Pan': { smear:1, smearAmt:.55, smearAng:0, streak:.8, trails:.6, defocus:.02, mist:.35, bloom:.5, bloomThr:.5, halation:.35, halCol:'#ff3b1f',
+    exposure:0, contrast:1.2, sat:1.5, cross:.5, hue:-8, tone:2, toneMix:.45, cSh:'#8f1f1a', cMd:'#ef5a2c', cHi:'#ffe2a0', leak:.35, leakCol:'#ff9a2a',
+    vignette:.1, ink:'#3a0f0b', paper:'#f9efe0', print:2, printAmt:.35, cell:4, misreg:1, gens:1, loss:.8,
+    grain:.25, paperTex:.45, fibre:.6, fibreAng:90, dust:.2, scan:.35, seed:456 },
+  'Grey Hush': { glass:5, glassAmt:.3, smear:5, smearAmt:.25, defocus:.06, mist:.4, bloom:.2, bloomThr:.7, exposure:.1, contrast:1.1, sat:.15,
+    tone:2, toneMix:.9, cSh:'#26272b', cMd:'#8e8c8f', cHi:'#e9e5e2', accent:.9, accentCol:'#e0371b', accentTol:.1, ink:'#1c1c20', paper:'#ece8e3',
+    vignette:.45, misreg:1.5, gens:2, loss:1, drift:.8, grain:.3, paperTex:.35, frost:.15, dust:.3, scratch:.2, seed:1710 },
+  'Afterimage': { smear:3, smearAmt:.3, defocus:.03, mist:.3, bloom:.3, solar:.55, tone:1, toneMix:.9, cSh:'#120a2e', cHi:'#b7ff6a',
+    ink:'#0b0716', paper:'#f2ffe6', vignette:.35, gens:4, loss:1.2, drift:2, creep:.4, colourCreep:.5,
+    grain:.4, scratch:.4, dust:.3, seed:88 }
+};
+
+/* ═══════════════════════════════ UI BUILD ═══════════════════════════════ */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const dec = st => st >= 1 ? 0 : st >= .1 ? 1 : st >= .01 ? 2 : 3;
+const fmt = (s, v) => s.k === 'seed' ? String(v) : (+v).toFixed(dec(s.step));
+const CHEV = '<svg class="hty-select-chev" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2l5 4 5-4"/></svg>';
+
+function ctrl(s) {
+  if (s.t === 'r') return `<div class="field"><div class="field-head"><span class="name">${s.l}</span><span class="val num" data-out="${s.k}">${fmt(s,s.d)}</span></div><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.d}" data-bind="${s.k}" data-k="${s.k}" title="Double-click to reset"/></div>`;
+  if (s.t === 's') return `<div class="field"><span class="name">${s.l}</span><select id="sel-${s.k}" data-k="${s.k}" hidden>${s.opts.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select>
+    <div class="hty-select" data-native="sel-${s.k}"><button class="hty-select-btn"><span class="hty-select-val">${s.opts[0][1]}</span>${CHEV}</button>
+    <div class="hty-select-menu" role="listbox">${s.opts.map(([v,l])=>`<button class="hty-opt" data-value="${v}">${l}</button>`).join('')}</div></div></div>`;
+  if (s.t === 'g') return `<div class="field"><span class="name">${s.l}</span><div class="seg fill" data-seg="${s.k}">${s.opts.map(([v,l])=>`<button data-v="${v}">${l}</button>`).join('')}</div></div>`;
+  if (s.t === 'c') return `<div class="field"><span class="name">${s.l}</span><input type="color" value="${s.d}" data-k="${s.k}"/></div>`;
+}
+const gh = (ic, h) => `<div class="group-h">${svg(ic)}<span class="lbl">${h}</span></div>`;
+const CUSTOM = {
+  looks: () => `<div class="group">${gh('look','Looks')}<div class="chips" id="lookChips">${Object.keys(LOOKS).map(n=>`<button class="chip" data-look="${n}">${n}</button>`).join('')}</div>
+    <div class="btn-row"><button class="btn ghost sm" id="surpriseBtn">Surprise me</button><button class="btn ghost sm" id="resetBtn">Reset all</button></div></div>`,
+  master: () => `<div class="group">${gh('sun','Master')}${ctrl(SPEC.dream)}${ctrl(SPEC.decay)}
+    <p class="note"><b style="font-weight:500">Dream</b> scales blur, mist, bloom and halation. <b style="font-weight:500">Decay</b> scales the damage: blotches, dust, scratches, frost, print. Both stay put when you switch looks.</p></div>`,
+  seed: () => `<div class="group">${gh('grain','Seed & mutation')}
+    <div class="field"><span class="name">Seed</span><div class="stepper"><button data-step="-1">−</button><div class="vs"></div><input type="number" id="seedIn" value="7"/><div class="vs"></div><button data-step="1">+</button></div></div>
+    ${ctrl(SPEC.mut)}<div class="btn-row"><button class="btn sm" id="mutate2">Mutate</button></div>
+    <p class="note">Mutate nudges every setting by the mutation amount. Undo with ⌘Z when it goes too far.</p></div>`,
+  mine: () => `<div class="group">${gh('copy','My looks')}<div class="field"><input type="text" id="lookName" placeholder="Name this look…" spellcheck="false"/></div>
+    <div class="btn-row"><button class="btn ghost sm" id="saveLook">Save current look</button></div><div class="chips" id="myLooks"></div></div>`,
+  keys: () => `<div class="group">${gh('key','Keys')}<div class="an-keys">
+    <span class="kbd">M</span><span>Mutate</span><span class="kbd">C</span><span>Hold to see the source</span>
+    <span class="kbd">⌘Z</span><span>Undo · ⇧⌘Z redo</span><span class="kbd">E</span><span>Export</span>
+    <span class="kbd">Space</span><span>Drag to pan · scroll to zoom</span><span class="kbd">⌘V</span><span>Paste image as A</span></div></div>`,
+  canvas: () => `<div class="group">${gh('grid','Canvas')}
+    <div class="field"><span class="name">Size</span><div class="hty-select" data-size-preset><button class="hty-select-btn"><span class="hty-select-val">1080 × 1440 · 3:4</span>${CHEV}</button>
+      <div class="hty-select-menu" role="listbox">
+        <button class="hty-opt" data-value="1080x1080">1080 × 1080 · 1:1</button>
+        <button class="hty-opt" data-value="1080x1350">1080 × 1350 · 4:5</button>
+        <button class="hty-opt is-selected" data-value="1080x1440">1080 × 1440 · 3:4</button>
+        <button class="hty-opt" data-value="1080x1527">1080 × 1527 · A-series</button>
+        <button class="hty-opt" data-value="1080x1920">1080 × 1920 · 9:16</button>
+        <button class="hty-opt" data-value="1920x1080">1920 × 1080 · 16:9</button>
+        <button class="hty-opt" data-value="custom">Custom…</button></div></div></div>
+    <div class="tf-row" data-size-custom style="display:none;">
+      <label class="tf"><span class="g">W</span><input type="number" data-size="w" data-scrub="2" data-min="64" data-step="1" value="1080"/></label>
+      <label class="tf"><span class="g">H</span><input type="number" data-size="h" data-scrub="2" data-min="64" data-step="1" value="1440"/></label></div>
+    <div class="btn-row"><button class="btn ghost sm" id="matchImg">Match image A</button></div></div>`,
+  export: () => `<div class="group">${gh('export','Output')}
+    <div class="field"><span class="name">Resolution</span><div class="seg fill" data-radio data-res><button class="active" data-mult="1">1×</button><button data-mult="2">2×</button><button data-mult="3">3×</button><button data-mult="4">4×</button></div></div>
+    <div class="field-head"><span class="name">Renders at</span><span class="val num"><span data-export-size>1080 × 1440</span> px</span></div>
+    <div class="field"><span class="name">Format</span><div class="seg fill" data-radio id="fmtSeg"><button class="active" data-f="png">PNG</button><button data-f="jpg">JPG</button></div></div>
+    <div class="field"><div class="field-head"><span class="name">JPG quality</span><span class="val num" data-out="q">92</span></div><input type="range" min="50" max="100" step="1" value="92" data-bind="q" id="qIn"/></div>
+    <div class="field"><span class="name">Filename</span><input type="text" id="fname" value="anemoia_{look}_{seed}" spellcheck="false"/></div>
+    <div class="btn-row"><button class="btn sm" id="exportBtn2">${svg('export')}Export</button></div>
+    <p class="note">The surface layer (grain, paper, frost, dust) renders at the full export size, so 3× and 4× come out crisper, not softer.</p></div>`
+};
+const imgGroupPre = slot => `<div class="an-thumbs"><div class="an-thumb" id="thumb${slot}"></div>
+  <div style="display:flex;flex-direction:column;gap:6px;flex:1;"><button class="btn ghost sm" data-load="${slot}">Load image…</button>
+  ${slot==='B' ? '<button class="btn ghost sm" data-clear="B">Remove layer</button>' : '<span class="lbl" id="nameA">placeholder memory</span>'}</div></div>`;
+
+(function build() {
+  const rail = $('#rail'), sp = rail.querySelector('.sp'), panels = $('#panels');
+  TABS.forEach((t, i) => {
+    sp.insertAdjacentHTML('beforebegin', `<button class="tab${i===0?' active':''}" data-tab="${t.key}">${t.label}</button>`);
+    const html = t.groups.map(g => g.custom ? CUSTOM[g.custom]() :
+      `<div class="group">${gh(g.ic, g.h)}${g.pre ? imgGroupPre(g.pre === 'imgA' ? 'A' : 'B') : ''}${g.items.map(ctrl).join('')}${g.note ? `<p class="note">${g.note}</p>` : ''}</div>`).join('');
+    panels.insertAdjacentHTML('beforeend', `<div class="panel-grid" data-tab-panel="${t.key}"${i?' style="display:none"':''}>${html}</div>`);
+  });
+  document.body.insertAdjacentHTML('beforeend', '<input type="file" id="fileIn" accept="image/*" hidden/>');
+})();
+
+/* ═══════════════════════════════ WEBGL ═══════════════════════════════ */
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: false, alpha: false });
+if (!gl) { $('#err').style.display = 'grid'; throw new Error('WebGL2 unavailable'); }
+const HALF = !!gl.getExtension('EXT_color_buffer_float');
+gl.getExtension('OES_texture_float_linear');
+const MAXTEX = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0]);
+
+const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+
+function program(fs, name) {
+  const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ': ' + gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = { loc: gl.getUniformLocation(p, a.name), type: a.type }; }
+  return { p, u };
+}
+const PR = {
+  source: program(FS_SOURCE,'source'), lens: program(FS_LENS,'lens'), focus: program(FS_FOCUS,'focus'),
+  develop: program(FS_DEVELOP,'develop'), print: program(FS_PRINT,'print'), copy: program(FS_COPY,'copy'),
+  surface: program(FS_SURFACE,'surface'), finish: program(FS_FINISH,'finish'), out: program(FS_COPYOUT,'out')
+};
+
+function makeTarget(w, h) {
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, HALF ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, HALF ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return { tex, fb, w, h };
+}
+const freeTarget = t => { if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); } };
+let TG = null;   // { S, A, B }
+function ensureTargets(w, h) {
+  if (TG && TG.S.w === w && TG.S.h === h) return;
+  if (TG) Object.values(TG).forEach(freeTarget);
+  TG = { S: makeTarget(w, h), A: makeTarget(w, h), B: makeTarget(w, h) };
+}
+
+function imageTexture(src) {
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return tex;
+}
+
+function pass(pr, target, w, h, uni, tex) {
+  gl.useProgram(pr.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fb : null);
+  gl.viewport(0, 0, w, h);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const all = Object.assign({ uRes: [w, h], uSeed: P.seed }, uni);
+  for (const [k, v] of Object.entries(all)) {
+    const u = pr.u[k]; if (!u) continue;
+    switch (u.type) {
+      case gl.FLOAT: gl.uniform1f(u.loc, v); break;
+      case gl.INT: gl.uniform1i(u.loc, v | 0); break;
+      case gl.FLOAT_VEC2: gl.uniform2fv(u.loc, v); break;
+      case gl.FLOAT_VEC3: gl.uniform3fv(u.loc, v); break;
+      case gl.FLOAT_VEC4: gl.uniform4fv(u.loc, v); break;
+    }
+  }
+  let unit = 0;
+  for (const [k, t] of Object.entries(tex || {})) {
+    const u = pr.u[k]; if (!u) continue;
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u.loc, unit); unit++;
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (target) { gl.bindTexture(gl.TEXTURE_2D, target.tex); gl.generateMipmap(gl.TEXTURE_2D); }
+}
+
+/* ═══════════════════════════════ STATE ═══════════════════════════════ */
+let P = { ...DEFAULTS };
+let lookName = 'Clean';
+const IMG = { A: null, B: null };   // { tex, w, h, url }
+let fw = 1080, fh = 1440, comparing = false, dirty = true;
+
+const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+const rad = d => d * Math.PI / 180;
+
+function render(w, h) {
+  if (!IMG.A) return;
+  ensureTargets(w, h);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const { S, A, B } = TG, ink = hex(P.ink), paper = hex(P.paper), C2 = [P.cx, P.cy];
+  const b = IMG.B || IMG.A;
+  const D = P.dream, K = P.decay, kd = v => Math.min(1, v * K);
+  pass(PR.source, S, w, h, { uASz: [IMG.A.w, IMG.A.h], uBSz: [b.w, b.h], uAT: [P.aZoom, P.aX, P.aY, rad(P.aRot)], uBT: [P.bZoom, P.bX, P.bY, rad(P.bRot)],
+    uBOn: IMG.B ? 1 : 0, uBMix: P.bMix, uBBlend: +P.bBlend }, { uA: IMG.A.tex, uB: b.tex });
+  if (comparing) { pass(PR.out, null, w, h, {}, { uT: S.tex }); return; }
+  pass(PR.lens, A, w, h, { uGlass: +P.glass, uGA: P.glassAmt, uGS: P.glassScale, uSmear: +P.smear, uSA: P.smearAmt, uSAng: rad(P.smearAng),
+    uStreak: P.streak, uTrails: P.trails, uC: C2 }, { uT: S.tex });
+  pass(PR.focus, B, w, h, { uDef: Math.min(.2, P.defocus * D), uSpot: P.spot, uBokeh: P.bokeh, uMist: Math.min(1, P.mist * D), uBloom: Math.min(1, P.bloom * D), uThr: P.bloomThr,
+    uHal: Math.min(1, P.halation * D), uHalCol: hex(P.halCol), uC: C2 }, { uT: A.tex });
+  pass(PR.develop, A, w, h, { uExp: P.exposure, uCon: P.contrast, uBlow: P.blow, uSat: P.sat, uHue: rad(P.hue), uCross: P.cross,
+    uTone: +P.tone, uToneMix: P.toneMix, uSh: hex(P.cSh), uMd: hex(P.cMd), uHi: hex(P.cHi), uInk: ink, uPaper: paper,
+    uAcc: P.accent, uAccTol: P.accentTol, uAccCol: hex(P.accentCol), uSolar: kd(P.solar),
+    uLeak: P.leak, uLeakCol: hex(P.leakCol), uBlotch: kd(P.blotch), uBlotchSc: P.blotchScale, uVig: P.vignette }, { uT: B.tex });
+  pass(PR.print, B, w, h, { uMode: +P.print, uAmt: kd(P.printAmt), uCell: P.cell, uMis: P.misreg, uMisAng: rad(P.misAng), uInk: ink, uPaper: paper }, { uT: A.tex });
+  let cur = B, nxt = A;
+  for (let g = 0; g < P.gens; g++) {
+    pass(PR.copy, nxt, w, h, { uGen: g, uLoss: P.loss, uDrift: P.drift, uCreep: P.creep, uCC: P.colourCreep, uInk: ink, uPaper: paper }, { uT: cur.tex });
+    [cur, nxt] = [nxt, cur];
+  }
+  pass(PR.surface, nxt, w, h, { uGrain: P.grain, uGrainSz: P.grainSize, uGrainCol: P.grainCol, uClump: P.grainClump, uPaperTex: P.paperTex, uFibre: P.fibre, uFibreAng: rad(P.fibreAng),
+    uFrost: kd(P.frost), uFrostDen: P.frostDen, uFrostSz: P.frostSize, uLAng: rad(P.lightAng),
+    uDust: kd(P.dust), uScratch: kd(P.scratch), uScan: kd(P.scan) }, { uT: cur.tex });
+  pass(PR.finish, null, w, h, { uMtf: P.mtf, uFringe: P.fringe }, { uT: nxt.tex });
+}
+function loop() { if (dirty) { dirty = false; render(fw, fh); } requestAnimationFrame(loop); }
+
+/* ═══════════════════════════════ IMAGES ═══════════════════════════════ */
+function placeholder() {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 1600; const x = c.getContext('2d');
+  let g = x.createLinearGradient(0, 0, 0, 1600); g.addColorStop(0, '#9fc6d6'); g.addColorStop(.5, '#e9e3cf'); g.addColorStop(.78, '#7d8a6a'); g.addColorStop(1, '#262c22');
+  x.fillStyle = g; x.fillRect(0, 0, 1200, 1600);
+  g = x.createRadialGradient(840, 470, 0, 840, 470, 420); g.addColorStop(0, 'rgba(255,252,230,1)'); g.addColorStop(.25, 'rgba(255,240,205,.8)'); g.addColorStop(1, 'rgba(255,230,190,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 1200, 1600);
+  const palm = (bx, by, h, lean, sc) => {
+    const tx = bx + lean * h, ty = by - h; x.strokeStyle = '#1d2a24'; x.lineCap = 'round';
+    x.lineWidth = 26 * sc; x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo(bx + lean * h * .2, by - h * .6, tx, ty); x.stroke();
+    for (let k = 0; k < 11; k++) {
+      const a = -Math.PI / 2 + (k / 10 - .5) * Math.PI * 1.7, L = (260 + 90 * Math.sin(k * 2.1)) * sc;
+      const ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * .55 + L * .38, mx = tx + Math.cos(a) * L * .5, my = ty + Math.sin(a) * L * .5 - 40 * sc;
+      x.lineWidth = 6 * sc; x.beginPath(); x.moveTo(tx, ty); x.quadraticCurveTo(mx, my, ex, ey); x.stroke();
+      for (let j = 1; j < 16; j++) { const t = j / 16, px = (1 - t) * (1 - t) * tx + 2 * (1 - t) * t * mx + t * t * ex, py = (1 - t) * (1 - t) * ty + 2 * (1 - t) * t * my + t * t * ey;
+        const ll = (1 - t * .7) * 70 * sc; x.lineWidth = 3.5 * sc;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a + 1.2) * ll, py + Math.sin(a + 1.2) * ll + ll * .6); x.stroke();
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a - 1.2) * ll, py + Math.sin(a - 1.2) * ll + ll * .6); x.stroke(); }
+    }
+  };
+  palm(250, 1640, 980, -.1, 1.05); palm(1010, 1700, 760, .16, .85); palm(560, 1700, 560, .05, .6);
+  x.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 7; i++) x.fillRect(0, 1180 + i * 46 + (i * 37) % 20, 1200, 6 + (i % 3) * 5);
+  x.fillStyle = '#121513';
+  x.beginPath(); x.ellipse(640, 900, 44, 56, 0, 0, 7); x.fill();
+  x.beginPath(); x.moveTo(560, 1600); x.bezierCurveTo(540, 1180, 560, 990, 640, 975); x.bezierCurveTo(720, 990, 760, 1180, 740, 1600); x.fill();
+  x.fillStyle = '#6a46ff'; x.fillRect(150, 1380, 54, 54); x.fillRect(214, 1380, 54, 54); x.fillRect(214, 1444, 54, 54);
+  x.fillStyle = '#e8341c'; x.fillRect(930, 1260, 40, 220);
+  return c;
+}
+function setImage(slot, src, w, h, name) {
+  if (IMG[slot]) gl.deleteTexture(IMG[slot].tex);
+  IMG[slot] = { tex: imageTexture(src), w, h };
+  const th = $('#thumb' + slot); if (th) th.style.backgroundImage = `url(${src.toDataURL('image/jpeg', .7)})`;
+  if (slot === 'A' && name) $('#nameA').textContent = name.length > 26 ? name.slice(0, 24) + '…' : name;
+  dirty = true;
+}
+async function loadFile(file, slot) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, Math.min(4096, MAXTEX) / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+  setImage(slot, c, c.width, c.height, file.name);
+}
+
+/* ═══════════════════════════════ UI SYNC ═══════════════════════════════ */
+function showVal(k) {
+  const s = SPEC[k], v = P[k];
+  if (s.t === 'r') { const r = $(`input[type=range][data-k="${k}"]`); if (r) { r.value = v; HTY.paintRange(r); } const o = $(`[data-out="${k}"]`); if (o) o.textContent = fmt(s, v); }
+  else if (s.t === 's') { const n = $('#sel-' + k); if (n && n.value !== String(v)) { n.value = String(v); n.dispatchEvent(new Event('change')); } }
+  else if (s.t === 'g') $$(`[data-seg="${k}"] button`).forEach(b => b.classList.toggle('active', b.dataset.v === String(v)));
+  else if (s.t === 'c') { const c = $(`input[type=color][data-k="${k}"]`); if (c) c.value = v; }
+  if (k === 'seed') { $('#seedIn').value = v; $('#teleSeed').textContent = String(v).padStart(4, '0'); }
+  if (k === 'cx' || k === 'cy') placeMark();
+}
+const syncUI = () => SPECS.forEach(s => showVal(s.k));
+
+/* history + persistence */
+const hist = [], fut = []; let histT = 0, lastSnap = null;
+const snap = () => JSON.stringify({ P, lookName });
+function commit(now) {
+  clearTimeout(histT);
+  const go = () => { const s = snap(); if (s === lastSnap) return; if (lastSnap) { hist.push(lastSnap); if (hist.length > 120) hist.shift(); } fut.length = 0; lastSnap = s;
+    try { localStorage.setItem('anemoia-state', s); } catch (e) {} };
+  now ? go() : (histT = setTimeout(go, 350));
+}
+function restore(s) { const o = JSON.parse(s); P = { ...DEFAULTS, ...o.P }; setLook(o.lookName || 'Custom', true); lastSnap = s; syncUI(); dirty = true;
+  try { localStorage.setItem('anemoia-state', s); } catch (e) {} }
+function undo() { commit(true); if (!hist.length) return; fut.push(lastSnap); restore(hist.pop()); }
+function redo() { if (!fut.length) return; hist.push(lastSnap); restore(fut.pop()); }
+
+function set(k, v, opts = {}) {
+  const s = SPEC[k]; if (s && (s.t === 'r')) v = +v; if (s && (s.t === 's' || s.t === 'g')) v = +v;
+  P[k] = v; if (!opts.silent) showVal(k);
+  if (!SOURCE_KEYS.has(k) && !opts.keepLook && k !== 'seed' && !lookName.endsWith(' *')) setLook(lookName + ' *', true);
+  dirty = true; commit();
+}
+function setLook(name, quiet) {
+  lookName = name; $('#teleLook').textContent = name;
+  $$('#lookChips .chip').forEach(c => c.classList.toggle('active', c.dataset.look === name));
+}
+function applyLook(name, params) {
+  const keep = Object.fromEntries([...SOURCE_KEYS].map(k => [k, P[k]]));
+  P = { ...DEFAULTS, ...params, ...keep }; setLook(name); syncUI(); dirty = true; commit(true);
+}
+
+/* mutation */
+function jitterHex(h, a) {
+  let [r, g, b] = hex(h); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let H = 0, Sx = 0, L = (mx + mn) / 2, d = mx - mn;
+  if (d) { Sx = L > .5 ? d / (2 - mx - mn) : d / (mx + mn); H = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; H /= 6; }
+  H = (H + (Math.random() - .5) * a * .18 + 1) % 1; Sx = Math.min(1, Math.max(0, Sx + (Math.random() - .5) * a * .3)); L = Math.min(1, Math.max(0, L + (Math.random() - .5) * a * .2));
+  const q = L < .5 ? L * (1 + Sx) : L + Sx - L * Sx, p = 2 * L - q, f = t => { t = (t + 1) % 1; return t < 1/6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2/3 ? p + (q - p) * (2/3 - t) * 6 : p; };
+  return '#' + [f(H + 1/3), f(H), f(H - 1/3)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+// Harsh effects never switch themselves on, move gently and drift down; dreamy ones roam free.
+const HARSH = new Set(['blotch','blotchScale','dust','scratch','scan','frost','solar','blow','misreg','gens','creep','printAmt','cross']);
+const CAPS = { blotch:.3, dust:.3, scratch:.25, scan:.3, frost:.6, solar:.45, blow:.35, misreg:4, gens:4, creep:.5,
+  contrast:1.35, exposure:.6, sat:1.5 };
+const FLOOR = { contrast:.6, exposure:-.6 };
+const NO_SWITCH = new Set(['print']);
+function mutate(a = P.mut) {
+  SPECS.forEach(s => {
+    const k = s.k; if (SOURCE_KEYS.has(k) || k === 'seed' || NO_SWITCH.has(k)) return;
+    if (s.t === 'r') {
+      if (Math.random() > .65) return;
+      const harsh = HARSH.has(k);
+      if (P[k] === s.min && (harsh || Math.random() > .3)) return;
+      const r = Math.random() * 2 - 1, amp = harsh ? .2 : .5;
+      let v = P[k] + (harsh ? r - .35 : r) * (s.max - s.min) * a * amp;
+      v = Math.min(CAPS[k] ?? s.max, Math.max(FLOOR[k] ?? s.min, v));
+      P[k] = +(Math.round((v - s.min) / s.step) * s.step + s.min).toFixed(4); }
+    else if (s.t === 's' || s.t === 'g') { if (Math.random() < a * .12) { const o = s.opts.filter(x => k === 'tone' || x[0] !== '0'); P[k] = +o[Math.floor(Math.random() * o.length)][0]; } }
+    else if (s.t === 'c') { if (Math.random() < .5) P[k] = jitterHex(P[k], a); }
+  });
+  // keep it dreamy: enough blur that the image never snaps back into focus
+  const blur = P.defocus / .04 + (+P.glass ? P.glassAmt : 0) + (+P.smear ? P.smearAmt : 0) + P.mist * .4;
+  if (blur < .9) P.defocus = +Math.min(.08, P.defocus + (.9 - blur) * .04).toFixed(3);
+  if (+P.print === 3) P.printAmt = Math.min(P.printAmt, .4);
+  P.seed = 1 + Math.floor(Math.random() * 9999);
+  if (!lookName.startsWith('Mutant')) setLook('Mutant · ' + lookName.replace(/ \*$/, '').replace(/^Mutant · /, ''), true);
+  syncUI(); dirty = true; commit(true);
+}
+
+/* centre marker */
+const mark = $('#mark');
+function placeMark() { mark.style.left = (P.cx * 100) + '%'; mark.style.top = ((1 - P.cy) * 100) + '%'; }
+let markT = 0;
+function flashMark() { mark.classList.add('show'); clearTimeout(markT); if (!$('#centreTool').classList.contains('active')) markT = setTimeout(() => mark.classList.remove('show'), 900); }
+
+/* my looks */
+const MY = { get: () => { try { return JSON.parse(localStorage.getItem('anemoia-looks') || '[]'); } catch (e) { return []; } },
+             put: v => { try { localStorage.setItem('anemoia-looks', JSON.stringify(v)); } catch (e) {} } };
+function drawMine() {
+  const box = $('#myLooks'), L = MY.get();
+  box.innerHTML = L.length ? L.map((l, i) => `<button class="chip" data-mine="${i}">${l.name.replace(/</g,'&lt;')}<span class="x" data-del="${i}" title="Delete">×</span></button>`).join('')
+                           : '<span class="note">Saved looks stay in this browser.</span>';
+}
+
+/* export */
+async function exportImage() {
+  const busy = $('#busy'), mult = +($('[data-res] button.active') || { dataset: { mult: 1 } }).dataset.mult;
+  let W = fw * mult, H = fh * mult; const k = Math.min(1, MAXTEX / Math.max(W, H)); W = Math.round(W * k); H = Math.round(H * k);
+  const jpg = $('#fmtSeg button.active').dataset.f === 'jpg';
+  $('#busyTxt').textContent = `Rendering ${W} × ${H}…`; busy.classList.add('show');
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  try {
+    render(W, H);
+    const blob = await new Promise(r => canvas.toBlob(r, jpg ? 'image/jpeg' : 'image/png', +$('#qIn').value / 100));
+    const name = ($('#fname').value || 'anemoia').replace('{look}', lookName.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase()).replace('{seed}', P.seed) + `_${W}x${H}.` + (jpg ? 'jpg' : 'png');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    $('#busyTxt').textContent = 'Saved ' + name;
+  } catch (e) { console.error(e); $('#busyTxt').textContent = 'Export failed: try a smaller size'; }
+  render(fw, fh);
+  setTimeout(() => busy.classList.remove('show'), 1600);
+}
+
+/* ═══════════════════════════════ WIRING (after tool-ui init) ═══════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  // controls → state
+  $$('input[type=range][data-k]').forEach(r => {
+    r.addEventListener('input', () => { set(r.dataset.k, r.value, { silent: true }); $(`[data-out="${r.dataset.k}"]`).textContent = fmt(SPEC[r.dataset.k], r.value); });
+    r.addEventListener('dblclick', () => set(r.dataset.k, DEFAULTS[r.dataset.k]));
+    if (r.dataset.k === 'cx' || r.dataset.k === 'cy') r.addEventListener('input', () => { placeMark(); flashMark(); });
+  });
+  $$('select[data-k]').forEach(n => n.addEventListener('change', () => { if (+n.value !== P[n.dataset.k]) set(n.dataset.k, n.value, { silent: true }); }));
+  $$('[data-seg]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('button'); if (b) set(g.dataset.seg, b.dataset.v); }));
+  $$('input[type=color][data-k]').forEach(c => c.addEventListener('input', () => set(c.dataset.k, c.value, { silent: true })));
+  const seedIn = $('#seedIn');
+  seedIn.addEventListener('input', () => { const v = Math.max(1, Math.min(9999, Math.round(+seedIn.value) || 1)); P.seed = v; $('#teleSeed').textContent = String(v).padStart(4, '0'); dirty = true; commit(); });
+
+  // looks
+  $('#lookChips').addEventListener('click', e => { const c = e.target.closest('[data-look]'); if (c) applyLook(c.dataset.look, LOOKS[c.dataset.look]); });
+  $('#resetBtn').addEventListener('click', () => applyLook('Clean', {}));
+  $('#surpriseBtn').addEventListener('click', () => { const n = Object.keys(LOOKS).filter(k => k !== 'Clean'); const pick = n[Math.floor(Math.random() * n.length)];
+    applyLook(pick, LOOKS[pick]); mutate(.55); });
+  $('#mutate2').addEventListener('click', () => mutate());
+  $('#mutateBtn').addEventListener('click', () => mutate());
+  $('#saveLook').addEventListener('click', () => { const name = ($('#lookName').value || '').trim() || ('Look ' + (MY.get().length + 1));
+    const L = MY.get(); const params = Object.fromEntries(Object.entries(P).filter(([k]) => !SOURCE_KEYS.has(k)));
+    L.push({ name, params }); MY.put(L); $('#lookName').value = ''; setLook(name); drawMine(); });
+  $('#myLooks').addEventListener('click', e => {
+    const d = e.target.closest('[data-del]'); if (d) { const L = MY.get(); L.splice(+d.dataset.del, 1); MY.put(L); drawMine(); return; }
+    const c = e.target.closest('[data-mine]'); if (c) { const l = MY.get()[+c.dataset.mine]; if (l) applyLook(l.name, l.params); } });
+  drawMine();
+
+  // images
+  const fileIn = $('#fileIn'); let slotWanted = 'A';
+  $$('[data-load]').forEach(b => b.addEventListener('click', () => { slotWanted = b.dataset.load; fileIn.click(); }));
+  fileIn.addEventListener('change', () => { loadFile(fileIn.files[0], slotWanted); fileIn.value = ''; });
+  $$('[data-clear]').forEach(b => b.addEventListener('click', () => { if (IMG.B) { gl.deleteTexture(IMG.B.tex); IMG.B = null; $('#thumbB').style.backgroundImage = ''; dirty = true; } }));
+  const drop = $('#drop'); let dragN = 0;
+  addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragN++; drop.classList.add('show'); } });
+  addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; drop.classList.remove('show'); } });
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => { e.preventDefault(); dragN = 0; drop.classList.remove('show');
+    const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
+    if (e.altKey) loadFile(files[0], 'B'); else { loadFile(files[0], 'A'); if (files[1]) loadFile(files[1], 'B'); } });
+  addEventListener('paste', e => { const it = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith('image/')); if (it) loadFile(it.getAsFile(), 'A'); });
+  $('#matchImg').addEventListener('click', () => {
+    if (!IMG.A) return; const ar = IMG.A.w / IMG.A.h; const w = ar >= 1 ? Math.round(1080 * ar) : 1080, h = ar >= 1 ? 1080 : Math.round(1080 / ar);
+    const opt = $('[data-size-preset] [data-value="custom"]'); opt.click();
+    const wi = $('[data-size="w"]'), hi = $('[data-size="h"]'); wi.value = w; hi.value = h; wi.dispatchEvent(new Event('input', { bubbles: true })); });
+
+  // frame size follows the shared size control
+  const frame = $('#frame');
+  const readFrame = () => { const w = parseInt(frame.style.width) || 1080, h = parseInt(frame.style.height) || 1440; if (w !== fw || h !== fh) { fw = w; fh = h; dirty = true; } };
+  new ResizeObserver(readFrame).observe(frame); readFrame();
+
+  // centre tool
+  const stage = $('#stage'), ct = $('#centreTool');
+  const syncTool = () => { const on = ct.classList.contains('active'); stage.classList.toggle('centre-tool', on); mark.classList.toggle('show', on); };
+  $$('.hty-tools .tbtn').forEach(b => b.addEventListener('click', () => setTimeout(syncTool)));
+  let cdrag = false;
+  const setC = e => { const r = canvas.getBoundingClientRect();
+    set('cx', +Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)).toFixed(3), { keepLook: true });
+    set('cy', +Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height)).toFixed(3), { keepLook: true }); };
+  canvas.addEventListener('pointerdown', e => { if (!ct.classList.contains('active') || e.button !== 0 || stage.classList.contains('grab')) return;
+    cdrag = true; canvas.setPointerCapture(e.pointerId); setC(e); e.stopPropagation(); });
+  canvas.addEventListener('pointermove', e => { if (cdrag) setC(e); });
+  canvas.addEventListener('pointerup', () => { cdrag = false; });
+
+  // compare
+  const cmp = $('#compareBtn');
+  const cmpOn = v => { if (comparing === v) return; comparing = v; cmp.classList.toggle('held', v); dirty = true; };
+  cmp.addEventListener('pointerdown', () => cmpOn(true));
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => cmp.addEventListener(ev, () => cmpOn(false)));
+
+  // export
+  $('#exportBtn').addEventListener('click', exportImage); $('#exportBtn2').addEventListener('click', exportImage);
+
+  // undo / redo + keys
+  $('#undo').addEventListener('click', undo); $('#redo').addEventListener('click', redo);
+  addEventListener('keydown', e => {
+    if (/input|textarea|select/i.test(e.target.tagName) && e.target.type !== 'range') return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'm') mutate();
+    else if (k === 'c' && !e.repeat) cmpOn(true);
+    else if (k === 'e') exportImage();
+  });
+  addEventListener('keyup', e => { if (e.key.toLowerCase() === 'c') cmpOn(false); });
+  addEventListener('blur', () => cmpOn(false));
+
+  // boot: placeholder image, restore last session state
+  const ph = placeholder(); setImage('A', ph, ph.width, ph.height);
+  let saved = null; try { saved = localStorage.getItem('anemoia-state'); } catch (e) {}
+  const hl = decodeURIComponent((location.hash.match(/look=([^&]+)/) || [])[1] || '');
+  if (LOOKS[hl]) { applyLook(hl, LOOKS[hl]); saved = null; hl && (saved = 'skip'); }
+  if (saved === 'skip') {}
+  else if (saved) { try { restore(saved); } catch (e) { applyLook('Fogged Palm', LOOKS['Fogged Palm']); } }
+  else applyLook('Fogged Palm', LOOKS['Fogged Palm']);
+  P.grainSize = SPEC.grainSize.min; syncUI(); dirty = true;   // always open on the finest grain
+  placeMark();
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>

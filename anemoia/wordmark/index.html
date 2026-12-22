@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anemoia · Neural Wordmark</title>
+<!-- ANEMOIA · neural wordmark lab (personal practice — sheeren-tools.css + ../anemoia.css)
+     Type is loaded as real outlines (opentype.js), so everything exports as clean SVG paths.
+     Layers, back to front: background haze → grid / cortex folds → connectome → dendrites
+     → wordmark (letters = cell bodies) → synapses (axons between letters) → potential trace
+     → callouts + specimen frame. Soft-club finish: chrome / pearl / ghost fills, glow, bloom. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<link rel="stylesheet" href="../../shared/sheeren-tools.css"/>
+<link rel="stylesheet" href="../anemoia.css"/>
+<style>
+  .hty [hidden] { display: none !important; }
+  /* rail: tabs wrap on their own lines, history + zoom share one tidy row underneath */
+  .hty-rail .sp { flex-basis: 100%; height: 0; }
+  .hty-rail .hty-zoom { margin-left: auto; }
+  .hty-frame { overflow: hidden; }
+  #art { display: block; touch-action: none; }
+  #art [data-i] { cursor: grab; }
+  #art.drag [data-i] { cursor: grabbing; }
+  .hty-stage.grab #art [data-i], .hty-stage.grabbing #art [data-i] { cursor: inherit; }
+  .an-status { position: absolute; left: 26px; bottom: 20px; pointer-events: none; max-width: 50%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hty textarea { width: 100%; min-height: 64px; resize: vertical; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: var(--ink); background: var(--field); border: 1px solid transparent; border-radius: var(--r-md); padding: 9px 11px; outline: none; transition: border-color .15s; }
+  .hty textarea:focus { border-color: var(--ink); }
+  .hty .chip .x { margin-left: 7px; opacity: .45; }
+  .hty .chip .x:hover { opacity: 1; }
+  .hty .hty-select.is-disabled { opacity: .45; pointer-events: none; }
+  .an-sw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .an-sw label { display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+  .an-sw input[type=color] { height: 30px; }
+  .an-sw .lbl { text-align: center; }
+  #letterCtl { display: flex; flex-direction: column; gap: 11px; }
+  .an-letter-id { display: flex; align-items: baseline; justify-content: space-between; }
+  .an-letter-id b { font-size: 22px; font-weight: 500; letter-spacing: -.02em; line-height: 1; }
+  .hty .group.an-sel { padding: 12px; margin: -2px -2px 0; border: 1px solid var(--ink); border-radius: var(--r-md); background: var(--field); }
+</style>
+</head>
+<body class="hty" data-anemoia="wordmark">
+
+  <!-- ═══ STAGE ═══ -->
+  <div class="hty-stage" id="stage">
+    <div class="hty-tele">
+      <div class="read"><span class="lbl">Look</span><b id="teleLook">Soft Club</b></div>
+      <div class="read"><span class="lbl">Seed</span><b id="teleSeed">0007</b></div>
+      <div class="read"><span class="lbl">Frame</span><b data-size-read>1080 × 1080</b></div>
+      <div style="display:flex;align-items:center;gap:6px;"><span class="hty-live"></span><span class="lbl">Live</span></div>
+    </div>
+    <div class="hty-canvas">
+      <div class="hty-frame" id="frame" data-w="1080" data-h="1080"><svg id="art" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    </div>
+    <div class="an-status lbl" id="status"></div>
+  </div>
+
+  <!-- ═══ DOCK ═══ -->
+  <div class="hty-dock">
+    <div class="hty-rail" id="rail">
+      <div class="sp"></div>
+      <button class="vbtn" id="undo" title="Undo ⌘Z"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 8"/></svg></button>
+      <button class="vbtn" id="redo" title="Redo ⇧⌘Z"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M21 13a9 9 0 1 1-3-7.7L21 8"/></svg></button>
+      <div class="hty-rail-sep"></div>
+      <div class="hty-zoom">
+        <button class="vbtn" data-zoom="out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+        <b data-zoom-level>100%</b>
+        <button class="vbtn" data-zoom="in" title="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="vbtn" data-zoom="reset" title="Fit (0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      </div>
+    </div>
+
+    <div class="hty-panel"><div class="hty-panel-inner" id="ctl"></div></div>
+
+    <div class="hty-main">
+      <div class="an-foot">
+        <div class="hty-chip"><div class="nm">Anemoia</div><div class="lbl">Neural wordmark</div></div>
+        <div class="hty-tools">
+          <button class="tbtn active" title="Select" id="toolSel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 8-6 2-3 6z"/></svg></button>
+          <button class="tbtn" title="Pan" id="toolPan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V7a2 2 0 0 0-4 0M14 9V5a2 2 0 0 0-4 0v2M10 9V5a2 2 0 0 0-4 0v9"/><path d="M6 14l-1.5-1.5a2 2 0 0 0-3 3L6 21h8a4 4 0 0 0 4-4v-6a2 2 0 0 0-4 0"/></svg></button>
+        </div>
+      </div>
+      <div class="an-actions">
+        <button class="icon-btn" id="shuffle" title="New seed (S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+        <button class="icon-btn" id="mutate" title="Mutate · nudge everything (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg></button>
+        <button class="icon-btn" id="copyBtn" title="Copy SVG to clipboard (⇧⌘C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+        <button class="btn" id="svgBtn" title="SVG with every part as its own named layer (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>Export SVG</button>
+      </div>
+    </div>
+  </div>
+
+<script src="../../shared/tool-ui.js"></script>
+<script src="../anemoia.js"></script>
+<script>
+'use strict';
+/* ───────────────────────── fonts ───────────────────────── */
+const FONTS = {
+  'michroma':['Michroma',[400]], 'syncopate':['Syncopate',[400,700]], 'krona-one':['Krona One',[400]],
+  'lexend-zetta':['Lexend Zetta',[100,200,300,400,500,600,700,800,900]], 'unica-one':['Unica One',[400]],
+  'megrim':['Megrim',[400]], 'comfortaa':['Comfortaa',[300,400,500,600,700]], 'varela-round':['Varela Round',[400]],
+  'quicksand':['Quicksand',[300,400,500,600,700]], 'major-mono-display':['Major Mono Display',[400]],
+  'zen-dots':['Zen Dots',[400]], 'jura':['Jura',[300,400,500,600,700]], 'gruppo':['Gruppo',[400]],
+  'orbitron':['Orbitron',[400,500,600,700,800,900]], 'tektur':['Tektur',[400,500,600,700,800,900]],
+  'jost':['Jost',[100,200,300,400,500,600,700,800,900]], 'syne':['Syne',[400,500,600,700,800]],
+  'poiret-one':['Poiret One',[400]], 'audiowide':['Audiowide',[400]]
+};
+const LABEL_FONTS = { 'share-tech-mono':['Share Tech Mono',400], 'space-mono':['Space Mono',400], 'jura':['Jura',400], 'michroma':['Michroma',400] };
+const fontCache = new Map(); let customFont = null;
+const furl = (slug, w) => `https://cdn.jsdelivr.net/npm/@fontsource/${slug}@5.3.0/files/${slug}-latin-${w}-normal.woff`;
+function loadFont(slug, w) {
+  const key = slug + '-' + w;
+  if (!fontCache.has(key)) fontCache.set(key, fetch(furl(slug, w)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => opentype.parse(b)));
+  return fontCache.get(key);
+}
+
+/* ───────────────────────── params ───────────────────────── */
+const fontOpts = Object.entries(FONTS).map(([k, v]) => [k, v[0]]).concat([['custom', 'Custom (upload)…']]);
+const SECTIONS = [
+  ['Type', true, [
+    { k:'text', t:'x', l:'Text', d:'anemoia' },
+    { k:'src', t:'s', l:'Letters', d:'font', o:[['font','From a typeface'],['built','Constructed (monoline)'],['engine','From Type Engine']] },
+    { k:'font', t:'s', l:'Typeface', d:'michroma', o:fontOpts },
+    { k:'weight', t:'s', l:'Weight', d:'400', o:[] },
+    { k:'kase', t:'s', l:'Case', d:'lower', o:[['lower','lowercase'],['upper','UPPERCASE'],['asis','As typed']] },
+    { k:'track', t:'r', l:'Tracking', d:120, min:-200, max:900, st:5 },
+    { k:'stretch', t:'r', l:'Stretch', d:1, min:.5, max:2.2, st:.01 },
+    { k:'skew', t:'r', l:'Oblique', d:0, min:-20, max:20, st:.5 },
+    { k:'size', t:'r', l:'Width', d:.64, min:.2, max:.95, st:.01 },
+    { k:'posY', t:'r', l:'Vertical', d:.5, min:.2, max:.8, st:.005 },
+    { k:'wave', t:'r', l:'Baseline wave', d:0, min:0, max:1, st:.01 },
+    { k:'waveF', t:'r', l:'Wave freq', d:.9, min:.1, max:3, st:.01 },
+    { k:'scaleWave', t:'r', l:'Size wave', d:0, min:0, max:.6, st:.01 },
+  ]],
+  ['Construction', true, [
+    { k:'cWeight', t:'r', l:'Stroke', d:.12, min:.02, max:.4, st:.005 },
+    { k:'cWidth', t:'r', l:'Letter width', d:1.45, min:.5, max:3, st:.01 },
+    { k:'cRound', t:'r', l:'Corner radius', d:.85, min:0, max:1, st:.01 },
+    { k:'cSoft', t:'r', l:'Squareness', d:.7, min:.55, max:1, st:.01 },
+    { k:'cGap', t:'r', l:'Spacing', d:.7, min:-1.5, max:5, st:.05 },
+    { k:'cAsc', t:'r', l:'Ascender', d:1.5, min:1.1, max:2.4, st:.01 },
+    { k:'cDesc', t:'r', l:'Descender', d:.5, min:.15, max:1.2, st:.01 },
+    { k:'cBar', t:'r', l:'Bar height', d:.5, min:.25, max:.75, st:.01 },
+    { k:'cDotGap', t:'r', l:'Dot gap', d:1.3, min:.3, max:4, st:.05 },
+    { k:'cWide', t:'r', l:'m / w width', d:1.6, min:1, max:2.2, st:.01 },
+    { k:'cCap', t:'s', l:'Ends', d:'round', o:[['round','Round'],['butt','Flat'],['square','Square']] },
+    { k:'cJoin', t:'s', l:'Joins', d:'round', o:[['round','Round'],['miter','Sharp'],['bevel','Bevel']] },
+  ]],
+  ['Dendrites', true, [
+    { k:'dCount', t:'r', l:'Count', d:16, min:0, max:140, st:1 },
+    { k:'dMode', t:'s', l:'Grow from', d:'updown', o:[['updown','Tops & bottoms'],['top','Tops'],['bottom','Bottoms'],['sides','Sides'],['all','Everywhere']] },
+    { k:'dLen', t:'r', l:'Length', d:.9, min:.1, max:3, st:.01 },
+    { k:'dBranch', t:'r', l:'Branching', d:.5, min:0, max:1, st:.01 },
+    { k:'dDepth', t:'r', l:'Depth', d:3, min:0, max:5, st:1 },
+    { k:'dWander', t:'r', l:'Wander', d:.35, min:0, max:1.2, st:.01 },
+    { k:'dWidth', t:'r', l:'Thickness', d:1.6, min:.3, max:6, st:.05 },
+    { k:'dSpines', t:'r', l:'Spines', d:.3, min:0, max:1, st:.01 },
+    { k:'dBouton', t:'b', l:'End bulbs', d:true },
+    { k:'dAvoid', t:'b', l:'Avoid letters', d:true },
+  ]],
+  ['Synapses', true, [
+    { k:'sCount', t:'r', l:'Axons', d:3, min:0, max:16, st:1 },
+    { k:'sStyle', t:'s', l:'Style', d:'myelin', o:[['plain','Plain'],['myelin','Myelinated'],['dashed','Dashed'],['dotted','Dotted'],['double','Double']] },
+    { k:'sArc', t:'r', l:'Arc height', d:.9, min:0, max:2.5, st:.01 },
+    { k:'sBelow', t:'r', l:'Below share', d:.3, min:0, max:1, st:.01 },
+    { k:'sWidth', t:'r', l:'Thickness', d:1.4, min:.3, max:5, st:.05 },
+    { k:'sBouton', t:'r', l:'Bouton', d:1, min:0, max:3, st:.01 },
+    { k:'sVes', t:'b', l:'Vesicles', d:true },
+  ]],
+  ['Connectome', false, [
+    { k:'nCount', t:'r', l:'Nodes', d:0, min:0, max:160, st:1 },
+    { k:'nSpread', t:'r', l:'Spread', d:1.4, min:.6, max:3, st:.01 },
+    { k:'nLink', t:'r', l:'Links each', d:2, min:0, max:5, st:1 },
+    { k:'nSize', t:'r', l:'Node size', d:1, min:.2, max:4, st:.05 },
+    { k:'nPulse', t:'r', l:'Signals', d:.2, min:0, max:1, st:.01 },
+  ]],
+  ['Cortex folds', false, [
+    { k:'cLevels', t:'r', l:'Contours', d:0, min:0, max:10, st:1 },
+    { k:'cScale', t:'r', l:'Fold scale', d:1, min:.3, max:3, st:.01 },
+    { k:'cExtent', t:'r', l:'Extent', d:1.2, min:.4, max:3, st:.01 },
+    { k:'cOp', t:'r', l:'Opacity', d:.35, min:0, max:1, st:.01 },
+  ]],
+  ['Potential trace', false, [
+    { k:'apOn', t:'b', l:'Show', d:false },
+    { k:'apY', t:'r', l:'Position', d:.78, min:.05, max:.95, st:.005 },
+    { k:'apAmp', t:'r', l:'Amplitude', d:.6, min:.05, max:2, st:.01 },
+    { k:'apSpikes', t:'r', l:'Spikes', d:3, min:0, max:12, st:1 },
+    { k:'apWidth', t:'r', l:'Span', d:.6, min:.1, max:1, st:.01 },
+  ]],
+  ['Diagram', true, [
+    { k:'grid', t:'s', l:'Grid', d:'none', o:[['none','None'],['dots','Dots'],['lines','Lines'],['polar','Polar'],['cross','Crosses']] },
+    { k:'gridSize', t:'r', l:'Grid size', d:40, min:10, max:160, st:1 },
+    { k:'gridOp', t:'r', l:'Grid opacity', d:.25, min:0, max:1, st:.01 },
+    { k:'callouts', t:'r', l:'Callouts', d:4, min:0, max:12, st:1 },
+    { k:'labels', t:'ta', l:'Labels', d:'soma, dendrite, axon terminal, synaptic cleft, vesicle, engram, memory trace, node of ranvier, myelin sheath, hippocampus' },
+    { k:'numbered', t:'b', l:'Number them', d:true },
+    { k:'frame', t:'b', l:'Specimen frame', d:true },
+    { k:'ruler', t:'b', l:'Ruler ticks', d:false },
+    { k:'scalebar', t:'b', l:'Scale bar', d:true },
+    { k:'tl', t:'x', l:'Top left', d:'fig. 01' },
+    { k:'tr', t:'x', l:'Top right', d:'anemoia — neural study' },
+    { k:'bl', t:'x', l:'Bottom left', d:'nostalgia for a time you never knew' },
+    { k:'br', t:'x', l:'Bottom right', d:'n = {seed} · 40×' },
+    { k:'labelFont', t:'s', l:'Label font', d:'share-tech-mono', o:Object.entries(LABEL_FONTS).map(([k,v])=>[k,v[0]]) },
+    { k:'labelSize', t:'r', l:'Label size', d:13, min:7, max:30, st:.5 },
+    { k:'labelTrack', t:'r', l:'Label track', d:80, min:0, max:400, st:5 },
+  ]],
+  ['Surface', true, [
+    { k:'palette', t:'s', l:'Palette', d:'aqua', o:[] },
+    { k:'bg', t:'c', l:'Background', d:'#dfe8ea' }, { k:'ink', t:'c', l:'Type', d:'#1d2a33' },
+    { k:'line', t:'c', l:'Neurons', d:'#3f6f86' }, { k:'accent', t:'c', l:'Glow', d:'#7fd6ff' }, { k:'haze', t:'c', l:'Haze', d:'#ffffff' },
+    { k:'bgMode', t:'s', l:'Background', d:'haze', o:[['solid','Solid'],['haze','Soft haze'],['grad','Gradient'],['none','Transparent']] },
+    { k:'fill', t:'s', l:'Type fill', d:'chrome', o:[['solid','Solid'],['chrome','Chrome'],['pearl','Pearl'],['outline','Outline'],['ghost','Ghost (blur + line)'],['concentric','Contour lines']] },
+    { k:'outlineW', t:'r', l:'Outline', d:1, min:.25, max:6, st:.05 },
+    { k:'typeGlow', t:'r', l:'Type glow', d:.5, min:0, max:1, st:.01 },
+    { k:'glowR', t:'r', l:'Glow radius', d:18, min:1, max:80, st:.5 },
+    { k:'lineGlow', t:'r', l:'Neuron glow', d:.3, min:0, max:1, st:.01 },
+    { k:'lineOp', t:'r', l:'Neuron opacity', d:1, min:.1, max:1, st:.01 },
+    { k:'bloom', t:'r', l:'Bloom', d:.25, min:0, max:1, st:.01 },
+    { k:'soften', t:'r', l:'Soft focus', d:0, min:0, max:.8, st:.01 },
+  ]],
+  ['Canvas', false, [
+    { k:'canvas', t:'s', l:'Size', d:'1080x1080', o:[['1080x1080','1080 × 1080'],['1080x1350','1080 × 1350'],['1080x1920','1080 × 1920'],['1920x1080','1920 × 1080'],['2480x3508','A4 300dpi'],['3000x1000','3000 × 1000 banner']] },
+    { k:'seed', t:'r', l:'Seed', d:7, min:1, max:9999, st:1 },
+    { k:'pngScale', t:'s', l:'PNG scale', d:'2', o:[['1','1×'],['2','2×'],['3','3×'],['4','4×']] },
+  ]],
+];
+const SPECS = SECTIONS.flatMap(s => s[2]); const SPEC = Object.fromEntries(SPECS.map(s => [s.k, s]));
+const DEFAULTS = Object.fromEntries(SPECS.map(s => [s.k, s.d]));
+
+const PALETTES = {
+  aqua:['Aqua Haze','#dfe8ea','#1d2a33','#3f6f86','#7fd6ff','#ffffff'],
+  minidisc:['Minidisc','#e6e3ee','#2b2840','#6a63a8','#c9b8ff','#fdfcff'],
+  lab:['Lab White','#f4f5f3','#111111','#1a1a1a','#2b5cff','#ffffff'],
+  nightbus:['Night Bus','#0b1219','#dfeef7','#6fb6d6','#48e0ff','#1e3b52'],
+  modus:['Modus Fog','#10201f','#dff2ea','#5f8f86','#5a46ff','#2a4a45'],
+  sepia:['Sepia Disc','#f3e7d6','#3c1406','#c4581f','#ff9a2a','#fff6e8'],
+  hush:['Grey Hush','#e9e5e2','#1c1c20','#8e8c8f','#e0371b','#ffffff'],
+  ice:['Ice Rink','#cfe3ee','#4d6a80','#ffffff','#ffffff','#f4fbff'],
+};
+SPEC.palette.o = Object.entries(PALETTES).map(([k, v]) => [k, v[0]]);
+const pal = k => { const p = PALETTES[k]; return { palette:k, bg:p[1], ink:p[2], line:p[3], accent:p[4], haze:p[5] }; };
+
+const LOOKS = {
+  'Soft Club': {},
+  'Lab Specimen': { ...pal('lab'), font:'jura', weight:'300', track:220, fill:'solid', bgMode:'solid', typeGlow:0, lineGlow:0, bloom:0,
+    dCount:26, dWidth:1.1, dSpines:.55, grid:'lines', gridSize:54, gridOp:.12, callouts:6, ruler:true, sCount:2, sStyle:'plain' },
+  'Lab Construct': { ...pal('lab'), src:'built', cWeight:.12, cWidth:1.5, cRound:.85, cSoft:.72, cGap:.8, fill:'solid', bgMode:'solid', typeGlow:0, lineGlow:0, bloom:0,
+    dCount:26, dWidth:1.1, dSpines:.55, grid:'lines', gridSize:54, gridOp:.12, callouts:6, ruler:true, sCount:2, sStyle:'plain', labelFont:'share-tech-mono' },
+  'Lab Merged': { ...pal('lab'), src:'built', cWeight:.1, cWidth:1.25, cRound:1, cSoft:.78, cGap:-1, size:.7, fill:'solid', bgMode:'solid', typeGlow:0, lineGlow:0, bloom:0,
+    dCount:22, dLen:1.2, dBranch:.55, dWidth:1, dSpines:.4, dMode:'updown', grid:'lines', gridSize:54, gridOp:.12, callouts:6, ruler:true, sCount:2, sStyle:'plain' },
+  'Night Bus': { ...pal('nightbus'), font:'lexend-zetta', weight:'200', track:60, fill:'ghost', glowR:26, typeGlow:.8, lineGlow:.6, bloom:.45,
+    dCount:10, dLen:1.3, nCount:70, nSpread:1.6, apOn:true, grid:'polar', gridSize:70, gridOp:.18, callouts:3 },
+  'Engram': { ...pal('minidisc'), font:'comfortaa', weight:'700', track:20, fill:'pearl', cLevels:6, cOp:.4, dCount:30, dLen:.7, dWander:.6,
+    sCount:4, sStyle:'dotted', bloom:.35, typeGlow:.6, callouts:2 },
+  'Sepia Disc': { ...pal('sepia'), font:'syncopate', weight:'700', kase:'lower', track:40, fill:'outline', outlineW:1.4, dCount:46, dLen:1.6, dBranch:.7,
+    dWidth:1.2, sCount:2, callouts:6, grid:'cross', gridOp:.3, typeGlow:.2, bloom:.15 },
+  'Modus Fog': { ...pal('modus'), font:'jura', weight:'300', track:300, fill:'ghost', soften:.25, cLevels:4, cOp:.25, dCount:12, nCount:30,
+    typeGlow:.7, glowR:40, bloom:.5, apOn:true, apY:.72 },
+  'Ice Rink': { ...pal('ice'), font:'michroma', track:180, stretch:1.25, fill:'chrome', typeGlow:.9, glowR:30, lineGlow:.8, dCount:20, dWidth:1, sStyle:'double', bloom:.4, grid:'dots', gridOp:.4 },
+  'Contour': { ...pal('hush'), font:'krona-one', track:40, fill:'concentric', outlineW:1, dCount:8, sCount:1, callouts:3, typeGlow:0, bloom:.1, grid:'none' },
+};
+
+let P = { ...DEFAULTS }, O = [], sel = -1, lookName = 'Soft Club';
+
+/* ───────────────────────── math helpers ───────────────────────── */
+const mul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
+const T = (x, y) => [1,0,0,1,x,y], S = (sx, sy = sx) => [sx,0,0,sy,0,0], Rm = a => [Math.cos(a),Math.sin(a),-Math.sin(a),Math.cos(a),0,0];
+const ap = (m, x, y) => [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]];
+const f1 = v => Math.round(v * 10) / 10;
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+function hexMix(a, b, t) { const p = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16)); const A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+const hctx = document.createElement('canvas').getContext('2d');
+
+/* transform opentype commands by matrix → svg d, plus flattened contours */
+function cmdsToD(cmds, m, contours) {
+  let d = '', cur = null, last = [0, 0];
+  for (const c of cmds) {
+    if (c.type === 'M') { const p = ap(m, c.x, c.y); d += `M${f1(p[0])} ${f1(p[1])}`; cur = [p]; contours && contours.push(cur); last = [c.x, c.y]; }
+    else if (c.type === 'L') { const p = ap(m, c.x, c.y); d += `L${f1(p[0])} ${f1(p[1])}`; cur && cur.push(p); last = [c.x, c.y]; }
+    else if (c.type === 'Q') { const a = ap(m, c.x1, c.y1), p = ap(m, c.x, c.y); d += `Q${f1(a[0])} ${f1(a[1])} ${f1(p[0])} ${f1(p[1])}`;
+      if (cur) { const p0 = ap(m, last[0], last[1]); for (let i = 1; i <= 6; i++) { const t = i/6, u = 1-t; cur.push([u*u*p0[0]+2*u*t*a[0]+t*t*p[0], u*u*p0[1]+2*u*t*a[1]+t*t*p[1]]); } } last = [c.x, c.y]; }
+    else if (c.type === 'C') { const a = ap(m, c.x1, c.y1), b = ap(m, c.x2, c.y2), p = ap(m, c.x, c.y);
+      d += `C${f1(a[0])} ${f1(a[1])} ${f1(b[0])} ${f1(b[1])} ${f1(p[0])} ${f1(p[1])}`;
+      if (cur) { const p0 = ap(m, last[0], last[1]); for (let i = 1; i <= 8; i++) { const t = i/8, u = 1-t;
+        cur.push([u*u*u*p0[0]+3*u*u*t*a[0]+3*u*t*t*b[0]+t*t*t*p[0], u*u*u*p0[1]+3*u*u*t*a[1]+3*u*t*t*b[1]+t*t*t*p[1]]); } } last = [c.x, c.y]; }
+    else if (c.type === 'Z') { d += 'Z'; if (cur) cur.closed = true; }
+  }
+  return d;
+}
+
+/* label text → path (with tracking, alignment) */
+function textD(font, str, x, y, size, align = 'start', track = 0) {
+  if (!font || !str) return '';
+  const glyphs = font.stringToGlyphs(str), k = size / font.unitsPerEm, tr = track / 1000 * size;
+  let w = 0; glyphs.forEach((g, i) => { w += g.advanceWidth * k + (i < glyphs.length - 1 ? tr : 0); });
+  let cx = align === 'end' ? x - w : align === 'middle' ? x - w / 2 : x, d = '';
+  glyphs.forEach(g => { d += g.getPath(cx, y, size).toPathData(1); cx += g.advanceWidth * k + tr; });
+  return d;
+}
+
+function textW(font, str, size, track = 0) {
+  if (!font || !str) return 0; const g = font.stringToGlyphs(str), k = size / font.unitsPerEm;
+  return g.reduce((w, x) => w + x.advanceWidth * k, 0) + Math.max(0, g.length - 1) * track / 1000 * size;
+}
+
+/* ───────────────────────── constructed letters ─────────────────────────
+   Each letter is a list of skeleton polylines [[x, y, round], …] (closed or open).
+   y up is negative; 0 = baseline, h = x-height, a = ascender, d = descender.
+   round = how much that corner gets the corner radius (0 = sharp). */
+function skeleton(ch, w, X, A, D, wt) {
+  const h = -X, a = -A, d = D, yb = -X * P.cBar, dotY = -X - wt * (1 + P.cDotGap), mw = w * P.cWide;
+  const dot = x => [[[x, dotY, 0], [x + .01, dotY, 0]], false];
+  const bowlR = [[[w, h, 0], [0, h, 1], [0, 0, 1], [w, 0, 0]], true];      // open side right (stem on the right)
+  const bowlL = [[[0, h, 0], [w, h, 1], [w, 0, 1], [0, 0, 0]], true];
+  const arch  = [[[0, 0, 0], [0, h, 1], [w, h, 1], [w, 0, 0]], false];
+  const S = { 
+    a: [w, [bowlR]],
+    c: [w, [[[[w, h, 0], [0, h, 1], [0, 0, 1], [w, 0, 0]], false]]],
+    d: [w, [[[[w, a, 0], [w, 0, 0]], false], bowlR]],
+    e: [w, [[[[0, yb, 0], [w, yb, .35], [w, h, 1], [0, h, 1], [0, 0, 1], [w, 0, 0]], false]]],
+    f: [w * .55, [[[[w * .55, a, 0], [0, a, 1], [0, 0, 0]], false], [[[0, h, 0], [w * .55, h, 0]], false]]],
+    g: [w, [bowlR, [[[w, h, 0], [w, d, 1], [0, d, 0]], false]]],
+    h: [w, [[[[0, a, 0], [0, 0, 0]], false], arch]],
+    i: [0, [[[[0, h, 0], [0, 0, 0]], false], dot(0)]],
+    j: [0, [[[[0, h, 0], [0, d, 1], [-w * .5, d, 0]], false], dot(0)]],
+    k: [w * .8, [[[[0, a, 0], [0, 0, 0]], false], [[[w * .8, h, 0], [0, h * .45, 0], [w * .8, 0, 0]], false]]],
+    l: [0, [[[[0, a, 0], [0, 0, 0]], false]]],
+    m: [mw, [[[[0, 0, 0], [0, h, 1], [mw, h, 1], [mw, 0, 0]], false], [[[mw / 2, h, 0], [mw / 2, 0, 0]], false]]],
+    n: [w, [arch]],
+    o: [w, [[[[0, h, 1], [w, h, 1], [w, 0, 1], [0, 0, 1]], true]]],
+    p: [w, [[[[0, h, 0], [0, d, 0]], false], bowlL]],
+    q: [w, [[[[w, h, 0], [w, d, 0]], false], bowlR]],
+    r: [w * .65, [[[[0, 0, 0], [0, h, 1], [w * .65, h, 0]], false]]],
+    s: [w, [[[[w, h, 0], [0, h, 1], [0, yb, 1], [w, yb, 1], [w, 0, 1], [0, 0, 0]], false]]],
+    t: [w * .6, [[[[0, (a + h) / 2 - X * .05, 0], [0, 0, 1], [w * .6, 0, 0]], false], [[[0, h, 0], [w * .6, h, 0]], false]]],
+    u: [w, [[[[0, h, 0], [0, 0, 1], [w, 0, 1], [w, h, 0]], false], [[[w, h, 0], [w, 0, 0]], false]]],
+    v: [w, [[[[0, h, 0], [w / 2, 0, 0], [w, h, 0]], false]]],
+    w: [mw, [[[[0, h, 0], [0, 0, 1], [mw, 0, 1], [mw, h, 0]], false], [[[mw / 2, 0, 0], [mw / 2, h, 0]], false]]],
+    x: [w, [[[[0, h, 0], [w, 0, 0]], false], [[[w, h, 0], [0, 0, 0]], false]]],
+    y: [w, [[[[0, h, 0], [0, 0, 1], [w, 0, 1]], false], [[[w, h, 0], [w, d, 1], [0, d, 0]], false]]],
+    z: [w, [[[[0, h, 0], [w, h, 0], [0, 0, 0], [w, 0, 0]], false]]],
+    '0': [w, [[[[0, a, 1], [w, a, 1], [w, 0, 1], [0, 0, 1]], true]]],
+    '1': [0, [[[[0, a, 0], [0, 0, 0]], false]]],
+    '-': [w * .6, [[[[0, yb, 0], [w * .6, yb, 0]], false]]],
+    '.': [0, [[[[0, 0, 0], [.01, 0, 0]], false]]],
+    ' ': [w * .7, []],
+  };
+  S.b = [w, [[[[0, a, 0], [0, 0, 0]], false], bowlL]];
+  if (!S[ch] && /[a-z]/.test(ch) === false && /\s/.test(ch)) return S[' '];
+  return S[ch] || S.o;
+}
+/* skeleton polyline → opentype-style commands, corners rounded with a squircle-ish cubic */
+function skelCmds(pts, closed, R, k, cap = 'round', wt = 12) {
+  const n = pts.length, out = [];
+  if (n <= 2 && (n === 1 || Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) < 1)) {   // a dot: give it real length so exports keep it
+    const [x, y] = pts[0];
+    return cap === 'butt' ? [{ type:'M', x, y: y - wt / 2 }, { type:'L', x, y: y + wt / 2 }] : [{ type:'M', x: x - .25, y }, { type:'L', x: x + .25, y }]; }
+  const live = j => pts[j][2] > 0 && (closed || (j > 0 && j < n - 1));
+  const corner = i => { if (!live(i)) return null;
+    const P0 = pts[i], A = pts[(i - 1 + n) % n], B = pts[(i + 1) % n];
+    const la = Math.hypot(A[0] - P0[0], A[1] - P0[1]) || 1, lb = Math.hypot(B[0] - P0[0], B[1] - P0[1]) || 1;
+    const r = Math.min(R * P0[2], live((i - 1 + n) % n) ? la / 2 : la, live((i + 1) % n) ? lb / 2 : lb);
+    if (r < .01) return null;
+    const a = [P0[0] + (A[0] - P0[0]) / la * r, P0[1] + (A[1] - P0[1]) / la * r], b = [P0[0] + (B[0] - P0[0]) / lb * r, P0[1] + (B[1] - P0[1]) / lb * r];
+    return { a, b, c1: [a[0] + (P0[0] - a[0]) * k, a[1] + (P0[1] - a[1]) * k], c2: [b[0] + (P0[0] - b[0]) * k, b[1] + (P0[1] - b[1]) * k] }; };
+  const C = pts.map((_, i) => corner(i));
+  const go = i => { const c = C[i]; if (c) { out.push({ type:'L', x:c.a[0], y:c.a[1] }, { type:'C', x1:c.c1[0], y1:c.c1[1], x2:c.c2[0], y2:c.c2[1], x:c.b[0], y:c.b[1] }); } else out.push({ type:'L', x:pts[i][0], y:pts[i][1] }); };
+  if (closed) { const s0 = C[0] ? C[0].b : pts[0]; out.push({ type:'M', x:s0[0], y:s0[1] }); for (let i = 1; i < n; i++) go(i); if (C[0]) go(0); out.push({ type:'Z' }); }
+  else { out.push({ type:'M', x:pts[0][0], y:pts[0][1] }); for (let i = 1; i < n; i++) go(i); }
+  return out;
+}
+/* letters drawn in the Type Engine tool (same origin → shared localStorage) */
+function readEngine() { try { const o = JSON.parse(localStorage.getItem('anemoia-type-engine') || 'null'); return o && o.glyphs ? o : null; } catch (e) { return null; } }
+function layoutBuilt() {
+  const E = P.src === 'engine' ? readEngine() : null;
+  const X = E ? E.params.xh : 100, wt = E ? E.params.stroke : P.cWeight * X, w = P.cWidth * X, A = X * P.cAsc, D = X * P.cDesc;
+  const R = E ? E.params.radius : P.cRound * Math.min(w, X) / 2, soft = E ? E.params.soft : P.cSoft, gapK = E ? E.params.gap : P.cGap;
+  const cap = E ? E.params.cap : P.cCap, join = E ? E.params.join : P.cJoin;
+  const ink = c => E.glyphs[c] && E.glyphs[c].strokes.length ? E.glyphs[c] : null;
+  const engineGlyph = ch => { const g = ink(ch) || ink(ch.toLowerCase()) || ink(ch.toUpperCase());
+    const k = E.params.widthK || 1;
+    return g ? [g.w * k + (g.l || 0) + (g.r || 0), g.strokes.map(st => [st.pts.map(p => [p[0] * k + (g.l || 0), p[1], p[2]]), st.closed && st.pts.length > 2])] : [60, []]; };
+  const chars = E ? [...(P.text || ' ')] : [...(P.text || ' ').toLowerCase()], sk = -Math.tan(P.skew * Math.PI / 180), items = []; let x = 0;
+  chars.forEach((ch, i) => {
+    const [adv, paths] = E ? engineGlyph(ch) : skeleton(ch, w, X, A, D, wt);
+    const ws = 1 + P.scaleWave * Math.sin(i * P.waveF * 1.7 + 1.3), dy = P.wave * X * .45 * Math.sin(i * P.waveF + .6);
+    const base = mul(T(x, dy), [P.stretch * ws, 0, sk * ws, ws, 0, 0]);
+    items.push({ ch, base, cmds: paths.flatMap(([pts, cl]) => skelCmds(pts, cl, R, soft, cap, wt)), cx: adv / 2, cy: -X / 2 });
+    x += adv * P.stretch * ws + wt * (1 + gapK);
+  });
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  items.forEach(it => it.cmds.forEach(c => { if (c.x === undefined) return; const p = ap(it.base, c.x, c.y);
+    x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }));
+  if (!isFinite(x0)) { x0 = 0; x1 = 1; y0 = -1; y1 = 0; }
+  x0 -= wt / 2; x1 += wt / 2; y0 -= wt / 2; y1 += wt / 2;
+  let s = W * P.size / (x1 - x0); s = Math.min(s, H * .42 / (y1 - y0));
+  const F = mul(T(W / 2 - s * (x0 + x1) / 2, H * P.posY - s * (y0 + y1) / 2), S(s));
+  const glyphs = items.map((it, i) => {
+    const o = O[i] || {}; let L = it.base;
+    if (o.dx || o.dy || o.s || o.r) L = mul(T(o.dx || 0, o.dy || 0), mul(L, mul(T(it.cx, it.cy), mul(Rm((o.r || 0) * Math.PI / 180), mul(S(o.s || 1), T(-it.cx, -it.cy))))));
+    const contours = []; const d = cmdsToD(it.cmds, mul(F, L), contours);
+    return { ch: it.ch, d, contours };
+  });
+  const sw = wt * s, box = { x0: F[4] + s * x0, y0: F[5] + s * y0, x1: F[4] + s * x1, y1: F[5] + s * y1 };
+  box.w = box.x1 - box.x0; box.h = box.y1 - box.y0; box.cx = (box.x0 + box.x1) / 2; box.cy = (box.y0 + box.y1) / 2;
+  const p2d = new Path2D(glyphs.map(g => g.d).join(''));
+  const inside = (x, y) => { hctx.lineWidth = sw; hctx.lineCap = cap; hctx.lineJoin = join; return hctx.isPointInStroke(p2d, x, y); };
+  // stroke edges (both sides of the skeleton + the end caps) as dendrite roots
+  const pts = [], half = sw / 2;
+  const add = (x, y, nx, ny, gi) => { if (!inside(x + nx * 2, y + ny * 2)) pts.push({ x, y, nx, ny, gi }); };
+  glyphs.forEach((g, gi) => g.contours.forEach(c => { const n = c.length; if (n < 2) return;
+    let acc = 0;
+    for (let i = 0; i < n; i++) { const p = c[i], a = c[Math.max(0, i - 1)], b = c[Math.min(n - 1, i + 1)];
+      if (i) acc += Math.hypot(p[0] - c[i - 1][0], p[1] - c[i - 1][1]); if (i && acc < 3) continue; acc = 0;
+      let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty); if (l < 1e-6) continue; tx /= l; ty /= l;
+      add(p[0] + ty * half, p[1] - tx * half, ty, -tx, gi); add(p[0] - ty * half, p[1] + tx * half, -ty, tx, gi);
+      if (!c.closed && (i === 0 || i === n - 1)) { const sg = i === 0 ? -1 : 1; add(p[0] + tx * sg * half, p[1] + ty * sg * half, tx * sg, ty * sg, gi); } } }));
+  return { glyphs, box, inside, pts, scale: s, unit: Math.min(W, H) / 1080, stroke: sw, cap, join };
+}
+
+/* ───────────────────────── layout (wordmark) ───────────────────────── */
+let FONT = null, LFONT = null, W = 1080, H = 1080;
+function layout() {
+  if (P.src !== 'font') return layoutBuilt();
+  const font = FONT; const fs = 200, k = fs / font.unitsPerEm;
+  let txt = P.text || ' '; if (P.kase === 'lower') txt = txt.toLowerCase(); else if (P.kase === 'upper') txt = txt.toUpperCase();
+  const chars = [...txt]; let x = 0, prev = null; const items = [];
+  const sk = -Math.tan(P.skew * Math.PI / 180);
+  chars.forEach((ch, i) => {
+    const g = font.charToGlyph(ch); if (prev) x += font.getKerningValue(prev, g) * k * P.stretch; prev = g;
+    const ws = 1 + P.scaleWave * Math.sin(i * P.waveF * 1.7 + 1.3);
+    const adv = g.advanceWidth * k * P.stretch * ws;
+    const dy = P.wave * fs * .22 * Math.sin(i * P.waveF + .6);
+    const base = mul(T(x, dy), mul([P.stretch * ws, 0, sk * ws, ws, 0, 0], [1,0,0,1,0,0]));
+    items.push({ ch, g, base, adv, cx: g.advanceWidth * k / 2, cy: -fs * .35 });
+    x += adv + P.track / 1000 * fs;
+  });
+  // bbox from base (no overrides) so dragging a letter doesn't refit everything
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  items.forEach(it => { const bb = it.g.getPath(0, 0, fs).getBoundingBox(); if (!isFinite(bb.x1) || bb.x2 <= bb.x1) return;
+    [[bb.x1,bb.y1],[bb.x2,bb.y1],[bb.x1,bb.y2],[bb.x2,bb.y2]].forEach(([a, b]) => { const p = ap(it.base, a, b); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); });
+  if (!isFinite(x0)) { x0 = 0; x1 = 1; y0 = -1; y1 = 0; }
+  let s = W * P.size / (x1 - x0); s = Math.min(s, H * .42 / (y1 - y0));
+  const F = mul(T(W / 2 - s * (x0 + x1) / 2, H * P.posY - s * (y0 + y1) / 2), S(s));
+  const glyphs = items.map((it, i) => {
+    const o = O[i] || {}; let L = it.base;
+    if (o.dx || o.dy || o.s || o.r) L = mul(T(o.dx || 0, o.dy || 0), mul(L, mul(T(it.cx, it.cy), mul(Rm((o.r || 0) * Math.PI / 180), mul(S(o.s || 1), T(-it.cx, -it.cy))))));
+    const M = mul(F, L), contours = [];
+    const d = cmdsToD(it.g.getPath(0, 0, fs).commands, M, contours);
+    return { ch: it.ch, d, contours, M };
+  });
+  const box = { x0: F[4] + s * x0, y0: F[5] + s * y0, x1: F[4] + s * x1, y1: F[5] + s * y1 };
+  box.w = box.x1 - box.x0; box.h = box.y1 - box.y0; box.cx = (box.x0 + box.x1) / 2; box.cy = (box.y0 + box.y1) / 2;
+  const p2d = new Path2D(glyphs.map(g => g.d).join(''));
+  const inside = (x, y) => hctx.isPointInPath(p2d, x, y);
+  // contour samples with outward normals
+  const pts = [];
+  glyphs.forEach((g, gi) => g.contours.forEach(c => { const n = c.length; if (n < 3) return;
+    let acc = 0; for (let i = 0; i < n; i++) { const a = c[(i - 1 + n) % n], b = c[(i + 1) % n], p = c[i];
+      acc += Math.hypot(p[0] - a[0], p[1] - a[1]); if (acc < 3) continue; acc = 0;
+      let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+      let nx = ty, ny = -tx; if (inside(p[0] + nx * 2, p[1] + ny * 2)) { nx = -nx; ny = -ny; }
+      if (inside(p[0] + nx * 2, p[1] + ny * 2)) continue;
+      pts.push({ x: p[0], y: p[1], nx, ny, gi }); } }));
+  return { glyphs, box, inside, pts, scale: s, unit: Math.min(W, H) / 1080 };
+}
+
+/* ───────────────────────── neuron generators ───────────────────────── */
+function genDendrites(Lo) {
+  const R = rng(P.seed * 7919 + 11), out = { br: [], sp: [], bulbs: [], tips: [] };
+  if (!P.dCount) return out;
+  const { pts, box, inside, unit } = Lo, m = Math.min(W, H) * .03;
+  const ok = p => P.dMode === 'all' || (P.dMode === 'updown' && Math.abs(p.ny) > .55) || (P.dMode === 'top' && p.ny < -.55)
+    || (P.dMode === 'bottom' && p.ny > .55) || (P.dMode === 'sides' && Math.abs(p.nx) > .55);
+  const open = p => { if (!P.dAvoid) return true; for (let t = 1; t <= 18; t++) { const r = box.h * .07 * t; if (inside(p.x + p.nx * r, p.y + p.ny * r)) return false; } return true; };
+  const cand = pts.filter(p => ok(p) && open(p)); if (!cand.length) return out;
+  const step = Math.max(2, box.h * .014); let budget = 60000;
+  function grow(x, y, a, len, w, depth) {
+    const n = Math.max(2, Math.round(len / step)), pts = [[x, y]]; const kids = [];
+    let curl = (R() - .5) * .08;
+    for (let i = 0; i < n && budget-- > 0; i++) {
+      a += (R() - .5) * P.dWander + curl;
+      const nx = x + Math.cos(a) * step, ny = y + Math.sin(a) * step;
+      if (nx < m || ny < m || nx > W - m || ny > H - m) break;
+      if (P.dAvoid && i > 1 && inside(nx, ny)) break;
+      x = nx; y = ny; pts.push([x, y]);
+      if (depth < P.dDepth && i > 1 && R() < P.dBranch * .14) kids.push([x, y, a + (R() < .5 ? -1 : 1) * (.35 + R() * .5), len * (1 - i / n) * (.55 + R() * .35), w * .62, depth + 1]);
+      if (R() < P.dSpines * .3) { const side = R() < .5 ? -1 : 1, sa = a + side * (1.2 + R() * .6), sl = (2 + R() * 4) * unit * (.6 + w * .25);
+        out.sp.push([x, y, x + Math.cos(sa) * sl, y + Math.sin(sa) * sl, w * .55]); }
+    }
+    if (pts.length > 1) out.br.push({ pts, w });
+    const e = pts[pts.length - 1];
+    if (!kids.length && pts.length > 3) { out.tips.push(e); if (P.dBouton && R() < .5) out.bulbs.push([e[0], e[1], w * (1.1 + R() * .8)]); }
+    kids.forEach(k => grow(...k));
+  }
+  for (let i = 0; i < P.dCount; i++) {
+    const p = cand[Math.floor(R() * cand.length)];
+    grow(p.x, p.y, Math.atan2(p.ny, p.nx) + (R() - .5) * .5, P.dLen * box.h * (.5 + R() * .8), P.dWidth * unit * (.7 + R() * .6), 0);
+  }
+  return out;
+}
+
+function genSynapses(Lo) {
+  const R = rng(P.seed * 104729 + 3), out = [], n = Lo.glyphs.length;
+  if (!P.sCount || n < 2) return out;
+  for (let k = 0; k < P.sCount; k++) {
+    const i = Math.floor(R() * (n - 1)), j = Math.min(n - 1, i + 1 + Math.floor(R() * Math.min(3, n - 1 - i)));
+    const below = R() < P.sBelow, sgn = below ? 1 : -1;
+    const pick = gi => { const c = Lo.pts.filter(p => p.gi === gi && p.ny * sgn > .5); if (!c.length) return null;
+      c.sort((a, b) => sgn * (b.y - a.y)); return c[Math.floor(R() * Math.min(c.length, 4))]; };
+    const a = pick(i), b = pick(j); if (!a || !b) continue;
+    const h = sgn * P.sArc * Lo.box.h * (.5 + R() * .7);
+    const c1 = [a.x + (b.x - a.x) * .1, a.y + h], c2 = [b.x - (b.x - a.x) * .1, b.y + h];
+    const gap = Lo.unit * (5 + P.sBouton * 3);
+    const curve = []; for (let t = 0; t <= 1.0001; t += 1 / 60) { const u = 1 - t;
+      curve.push([u*u*u*a.x + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t*t*t*b.x, u*u*u*a.y + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t*t*t*b.y]); }
+    // stop short of the target → synaptic cleft
+    let cut = curve.length - 1; while (cut > 2 && Math.hypot(curve[cut][0] - b.x, curve[cut][1] - b.y) < gap) cut--;
+    out.push({ curve: curve.slice(0, cut + 1), a, b, R: R() });
+  }
+  return out;
+}
+
+function genNetwork(Lo) {
+  const R = rng(P.seed * 15485863 + 5), nodes = [], edges = [], { box } = Lo;
+  if (!P.nCount) return { nodes, edges };
+  const rx = box.w * .5 * P.nSpread, ry = Math.max(box.h * 1.6, box.w * .25) * P.nSpread * .7;
+  let tries = 0;
+  while (nodes.length < P.nCount && tries++ < P.nCount * 40) {
+    const a = R() * Math.PI * 2, r = Math.sqrt(R()); const x = box.cx + Math.cos(a) * r * rx, y = box.cy + Math.sin(a) * r * ry;
+    if (x < 20 || y < 20 || x > W - 20 || y > H - 20 || Lo.inside(x, y)) continue;
+    nodes.push([x, y, .6 + R() * 1.4]);
+  }
+  const seen = new Set();
+  nodes.forEach((p, i) => { const near = nodes.map((q, j) => [j, Math.hypot(q[0] - p[0], q[1] - p[1])]).filter(e => e[0] !== i).sort((a, b) => a[1] - b[1]).slice(0, P.nLink);
+    near.forEach(([j]) => { const key = Math.min(i, j) + '-' + Math.max(i, j); if (!seen.has(key)) { seen.add(key); edges.push([i, j, R()]); } }); });
+  return { nodes, edges };
+}
+
+function vnoise(seed) {
+  const h = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 982451653); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const sm = t => t * t * (3 - 2 * t);
+  const n2 = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = sm(x - ix), fy = sm(y - iy);
+    const a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; };
+  return (x, y) => { let s = 0, a = .5, f = 1; for (let i = 0; i < 4; i++) { s += a * n2(x * f + i * 17.3, y * f - i * 9.1); a *= .5; f *= 2.03; } return s / .9375; };
+}
+function genCortex(Lo) {
+  if (!P.cLevels) return '';
+  const N = vnoise(P.seed), cs = Math.max(4, Math.round(Math.min(W, H) / 180)), nx = Math.ceil(W / cs) + 1, ny = Math.ceil(H / cs) + 1;
+  const { box } = Lo, rx = box.w * .5 * P.cExtent, ry = Math.max(box.h * 2, box.w * .3) * P.cExtent * .6, fq = 7 / Math.min(W, H) * P.cScale * 1.6;
+  const v = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = N(i * cs * fq, j * cs * fq);
+  let d = '';
+  for (let l = 1; l <= P.cLevels; l++) {
+    const th = .25 + .5 * l / (P.cLevels + 1);
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const x = i * cs, y = j * cs, ex = (x + cs / 2 - box.cx) / rx, ey = (y + cs / 2 - box.cy) / ry;
+      if (ex * ex + ey * ey > 1) continue;
+      const a = v[j*nx+i], b = v[j*nx+i+1], c = v[(j+1)*nx+i+1], e = v[(j+1)*nx+i];
+      const idx = (a > th) | ((b > th) << 1) | ((c > th) << 2) | ((e > th) << 3); if (idx === 0 || idx === 15) continue;
+      const L = (p, q) => (th - p) / (q - p);
+      const top = [x + cs * L(a, b), y], right = [x + cs, y + cs * L(b, c)], bot = [x + cs * L(e, c), y + cs], left = [x, y + cs * L(a, e)];
+      const segs = { 1:[[left,top]], 2:[[top,right]], 3:[[left,right]], 4:[[right,bot]], 5:[[left,top],[right,bot]], 6:[[top,bot]], 7:[[left,bot]],
+        8:[[bot,left]], 9:[[bot,top]], 10:[[top,right],[bot,left]], 11:[[bot,right]], 12:[[right,left]], 13:[[right,top]], 14:[[top,left]] }[idx];
+      segs.forEach(([p, q]) => { if (P.dAvoid && Lo.inside((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) return; d += `M${f1(p[0])} ${f1(p[1])}L${f1(q[0])} ${f1(q[1])}`; });
+    }
+  }
+  return d;
+}
+
+/* ───────────────────────── render ───────────────────────── */
+const cache = {}; function memo(name, key, fn) { if (cache[name] && cache[name].key === key) return cache[name].v; const v = fn(); cache[name] = { key, v }; return v; }
+const keyOf = (...ks) => ks.map(k => P[k]).join('|');
+
+function polyD(pts) { return pts.map((p, i) => (i ? 'L' : 'M') + f1(p[0]) + ' ' + f1(p[1])).join(''); }
+
+function build() {
+  const u = Math.min(W, H) / 1080;
+  const layKey = (P.src === 'engine' ? (localStorage.getItem('anemoia-type-engine') || '') : '') + keyOf('src','cWeight','cWidth','cRound','cSoft','cGap','cAsc','cDesc','cBar','cDotGap','cWide','cCap','cJoin','text','font','weight','kase','track','stretch','skew','size','posY','wave','waveF','scaleWave','canvas') + JSON.stringify(O) + (customFont ? customFont.n : '');
+  const Lo = memo('lay', layKey, layout);
+  const D = memo('den', layKey + keyOf('seed','dCount','dMode','dLen','dBranch','dDepth','dWander','dWidth','dSpines','dBouton','dAvoid'), () => genDendrites(Lo));
+  const SY = memo('syn', layKey + keyOf('seed','sCount','sArc','sBelow','sBouton'), () => genSynapses(Lo));
+  const NW = memo('net', layKey + keyOf('seed','nCount','nSpread','nLink'), () => genNetwork(Lo));
+  const CX = memo('ctx', layKey + keyOf('seed','cLevels','cScale','cExtent','dAvoid'), () => genCortex(Lo));
+  const { box } = Lo, lf = LFONT, ls = P.labelSize * u, lt = P.labelTrack, m = Math.min(W, H) * .045;
+  const defs = [], back = [], art = [], over = [];
+  const blur = (id, r) => defs.push(`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${f1(r)}"/></filter>`);
+
+  const LG = (name, inner) => inner ? `<g id="${name}" inkscape:label="${name}" inkscape:groupmode="layer">${inner}</g>` : '';
+  const wrap = (arr, from, name) => { if (arr.length > from) arr.splice(from, arr.length - from, LG(name, arr.slice(from).join(''))); };
+  /* background */
+  if (P.bgMode !== 'none') back.push(`<rect width="${W}" height="${H}" fill="${P.bg}"/>`);
+  if (P.bgMode === 'haze') {
+    defs.push(`<radialGradient id="hz1" cx="${f1(box.cx)}" cy="${f1(box.cy)}" r="${f1(Math.max(W, H) * .55)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${P.haze}" stop-opacity=".95"/><stop offset="1" stop-color="${P.haze}" stop-opacity="0"/></radialGradient>`,
+      `<radialGradient id="hz2" cx="${f1(W * .78)}" cy="${f1(H * .2)}" r="${f1(Math.max(W, H) * .45)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${P.accent}" stop-opacity=".28"/><stop offset="1" stop-color="${P.accent}" stop-opacity="0"/></radialGradient>`,
+      `<radialGradient id="hz3" cx="${f1(W * .18)}" cy="${f1(H * .86)}" r="${f1(Math.max(W, H) * .4)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${P.line}" stop-opacity=".18"/><stop offset="1" stop-color="${P.line}" stop-opacity="0"/></radialGradient>`);
+    back.push(`<rect width="${W}" height="${H}" fill="url(#hz1)"/><rect width="${W}" height="${H}" fill="url(#hz2)"/><rect width="${W}" height="${H}" fill="url(#hz3)"/>`);
+  } else if (P.bgMode === 'grad') {
+    defs.push(`<linearGradient id="bgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.haze}"/><stop offset=".55" stop-color="${P.bg}"/><stop offset="1" stop-color="${hexMix(P.bg, P.line, .35)}"/></linearGradient>`);
+    back.push(`<rect width="${W}" height="${H}" fill="url(#bgg)"/>`);
+  }
+
+  /* grid */
+  const iGrid = art.length;
+  if (P.grid !== 'none' && P.gridOp > 0) {
+    const g = P.gridSize * u; let d = '';
+    const ox = box.cx % g, oy = box.cy % g;
+    if (P.grid === 'lines') { for (let x = ox; x < W; x += g) d += `M${f1(x)} 0V${H}`; for (let y = oy; y < H; y += g) d += `M0 ${f1(y)}H${W}`;
+      art.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(.6 * u) || .5}" opacity="${P.gridOp}" fill="none"/>`); }
+    else if (P.grid === 'dots') { for (let x = ox; x < W; x += g) for (let y = oy; y < H; y += g) d += `M${f1(x)} ${f1(y)}h.01`;
+      art.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(2.2 * u)}" stroke-linecap="round" opacity="${P.gridOp}" fill="none"/>`); }
+    else if (P.grid === 'cross') { const c = 4 * u; for (let x = ox; x < W; x += g) for (let y = oy; y < H; y += g) d += `M${f1(x - c)} ${f1(y)}h${f1(2 * c)}M${f1(x)} ${f1(y - c)}v${f1(2 * c)}`;
+      art.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(.8 * u)}" opacity="${P.gridOp}" fill="none"/>`); }
+    else if (P.grid === 'polar') { const rmax = Math.hypot(W, H);
+      for (let r = g; r < rmax; r += g) d += `M${f1(box.cx + r)} ${f1(box.cy)}A${f1(r)} ${f1(r)} 0 1 0 ${f1(box.cx - r)} ${f1(box.cy)}A${f1(r)} ${f1(r)} 0 1 0 ${f1(box.cx + r)} ${f1(box.cy)}`;
+      for (let a = 0; a < 360; a += 15) { const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180); d += `M${f1(box.cx + c * g)} ${f1(box.cy + s * g)}L${f1(box.cx + c * rmax)} ${f1(box.cy + s * rmax)}`; }
+      art.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(.6 * u) || .5}" opacity="${P.gridOp}" fill="none"/>`); }
+  }
+
+  wrap(art, iGrid, 'grid');
+  /* cortex folds */
+  if (CX) art.push(`<path d="${CX}" stroke="${P.line}" stroke-width="${f1(.9 * u)}" stroke-linecap="round" fill="none" opacity="${P.cOp}"/>`);
+  wrap(art, art.length - (CX ? 1 : 0), 'cortex-folds');
+
+  /* neuron layer (network + dendrites + synapses) — drawn into one group so it can glow together */
+  const neu = [];
+  if (NW.nodes.length) {
+    let d = ''; NW.edges.forEach(([i, j]) => { const a = NW.nodes[i], b = NW.nodes[j]; d += `M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}`; });
+    neu.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(.7 * u)}" fill="none" opacity=".7"/>`);
+    let pul = ''; NW.edges.forEach(([i, j, r]) => { if (r > P.nPulse) return; const a = NW.nodes[i], b = NW.nodes[j], t = .2 + r * 3 % .6;
+      pul += `<circle cx="${f1(a[0] + (b[0] - a[0]) * t)}" cy="${f1(a[1] + (b[1] - a[1]) * t)}" r="${f1(2.2 * u * P.nSize)}"/>`; });
+    neu.push(`<g fill="${P.accent}">${pul}</g>`);
+    neu.push(`<g fill="${P.bgMode === 'none' ? 'none' : P.bg}" stroke="${P.line}" stroke-width="${f1(.9 * u)}">${NW.nodes.map(n => `<circle cx="${f1(n[0])}" cy="${f1(n[1])}" r="${f1(n[2] * 3 * u * P.nSize)}"/>`).join('')}</g>`);
+    neu.push(`<g fill="${P.line}">${NW.nodes.map(n => `<circle cx="${f1(n[0])}" cy="${f1(n[1])}" r="${f1(n[2] * 1.1 * u * P.nSize)}"/>`).join('')}</g>`);
+  }
+  wrap(neu, 0, 'connectome'); const iD = neu.length;
+  if (D.br.length) {
+    let g = '';
+    D.br.forEach(b => { const n = b.pts.length, c = Math.ceil(n / 3);           // taper in three steps
+      for (let s = 0; s < 3; s++) { const seg = b.pts.slice(s * c, Math.min(n, (s + 1) * c + 1)); if (seg.length > 1) g += `<path d="${polyD(seg)}" stroke-width="${f1(b.w * (1 - s * .27) * 10) / 10}"/>`; } });
+    neu.push(`<g fill="none" stroke="${P.line}" stroke-linecap="round" stroke-linejoin="round">${g}</g>`);
+    if (D.sp.length) neu.push(`<g stroke="${P.line}" stroke-linecap="round">${D.sp.map(s => `<path d="M${f1(s[0])} ${f1(s[1])}L${f1(s[2])} ${f1(s[3])}" stroke-width="${f1(Math.max(.4, s[4]))}"/>`).join('')}</g>`,
+      `<g fill="${P.line}">${D.sp.map(s => `<circle cx="${f1(s[2])}" cy="${f1(s[3])}" r="${f1(Math.max(.7, s[4] * 1.3))}"/>`).join('')}</g>`);
+    if (D.bulbs.length) neu.push(`<g fill="${P.line}">${D.bulbs.map(b => `<circle cx="${f1(b[0])}" cy="${f1(b[1])}" r="${f1(b[2])}"/>`).join('')}</g>`);
+  }
+  wrap(neu, iD, 'dendrites');
+  const synTop = [];
+  SY.forEach(s => {
+    const w = P.sWidth * u, d = polyD(s.curve), st = P.sStyle;
+    if (st === 'myelin') { synTop.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(w * .8)}" fill="none"/>`,
+        `<path d="${d}" stroke="${P.line}" stroke-width="${f1(w * 3.4)}" stroke-dasharray="${f1(w * 9)} ${f1(w * 3.2)}" stroke-dashoffset="${f1(-w * 5)}" stroke-linecap="round" fill="none"/>`); }
+    else if (st === 'dashed') synTop.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(w)}" stroke-dasharray="${f1(w * 5)} ${f1(w * 3)}" fill="none"/>`);
+    else if (st === 'dotted') synTop.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(w * 1.6)}" stroke-dasharray="0 ${f1(w * 4)}" stroke-linecap="round" fill="none"/>`);
+    else if (st === 'double') synTop.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(w * 3.2)}" fill="none"/><path d="${d}" stroke="${P.bgMode === 'none' ? '#fff' : P.bg}" stroke-width="${f1(w * 1.6)}" fill="none"/>`);
+    else synTop.push(`<path d="${d}" stroke="${P.line}" stroke-width="${f1(w)}" fill="none"/>`);
+    if (P.sBouton > 0) {
+      const e = s.curve[s.curve.length - 1], q = s.curve[s.curve.length - 4] || s.curve[0], ang = Math.atan2(e[1] - q[1], e[0] - q[0]);
+      const r = (4 + P.sBouton * 4) * u, bx = e[0] - Math.cos(ang) * r * .6, by = e[1] - Math.sin(ang) * r * .6;
+      synTop.push(`<circle cx="${f1(bx)}" cy="${f1(by)}" r="${f1(r)}" fill="${P.bgMode === 'none' ? 'none' : P.bg}" stroke="${P.line}" stroke-width="${f1(w)}"/>`);
+      if (P.sVes) { const R = rng(Math.floor(s.R * 1e6)); for (let v = 0; v < 5; v++) { const a = R() * 6.283, rr = Math.sqrt(R()) * r * .55;
+        synTop.push(`<circle cx="${f1(bx + Math.cos(a) * rr)}" cy="${f1(by + Math.sin(a) * rr)}" r="${f1(r * .16)}" fill="${P.line}"/>`); } }
+      // post-synaptic receptor: a small cup on the target letter facing the bouton
+      const cr = r * 1.1, tx = s.b.x, ty = s.b.y, ca = Math.atan2(by - ty, bx - tx);
+      const p1 = [tx + Math.cos(ca - 1) * cr * .5, ty + Math.sin(ca - 1) * cr * .5], p2 = [tx + Math.cos(ca + 1) * cr * .5, ty + Math.sin(ca + 1) * cr * .5];
+      synTop.push(`<path d="M${f1(p1[0])} ${f1(p1[1])}Q${f1(tx + Math.cos(ca) * cr * .25)} ${f1(ty + Math.sin(ca) * cr * .25)} ${f1(p2[0])} ${f1(p2[1])}" stroke="${P.accent === P.bg ? P.line : P.line}" stroke-width="${f1(w * 1.4)}" stroke-linecap="round" fill="none"/>`);
+    }
+  });
+
+  if (P.lineGlow > 0 && (neu.length || synTop.length)) { blur('lglow', 6 * u + P.glowR * u * .3);
+    art.push(`<g id="neuron-glow" inkscape:label="neuron-glow" inkscape:groupmode="layer" filter="url(#lglow)" opacity="${P.lineGlow}" style="color:${P.accent}">${(neu.join('') + synTop.join('')).replaceAll(`"${P.line}"`, `"${P.accent}"`).replaceAll(' id="', ' id="glow-').replaceAll('inkscape:label="', 'inkscape:label="glow ')}</g>`); }
+  if (neu.length) art.push(`<g id="neurons" inkscape:label="neurons" inkscape:groupmode="layer" opacity="${P.lineOp}">${neu.join('')}</g>`);
+
+  /* wordmark */
+  const iWord = art.length;
+  const lid = (g, i) => `letter-${i + 1}-${(g.ch.match(/[a-z0-9]/i) || ['x'])[0]}`;
+  const allD = Lo.glyphs.map(g => g.d).join('');
+  const gradDef = kind => { if (kind === 'chrome') defs.push(`<linearGradient id="chrome" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(box.y0)}" x2="0" y2="${f1(box.y1)}">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".38" stop-color="${hexMix(P.ink, '#ffffff', .6)}"/><stop offset=".5" stop-color="${P.ink}"/>
+      <stop offset=".54" stop-color="#ffffff"/><stop offset=".78" stop-color="${hexMix(P.line, '#ffffff', .45)}"/><stop offset="1" stop-color="${hexMix(P.ink, '#ffffff', .2)}"/></linearGradient>`);
+    else defs.push(`<linearGradient id="pearl" gradientUnits="userSpaceOnUse" x1="${f1(box.x0)}" y1="${f1(box.y0)}" x2="${f1(box.x1)}" y2="${f1(box.y1)}">
+      ${['#ffd6ef','#cfeeff','#e6ffe0','#ece0ff','#cfe8ff','#ffe9d6'].map((c, i, a) => `<stop offset="${i / (a.length - 1)}" stop-color="${hexMix(c, P.ink, .12)}"/>`).join('')}</linearGradient>`);
+    return `url(#${kind})`; };
+  if (Lo.stroke) {
+    const sw0 = Lo.stroke, bgc = P.bgMode === 'none' ? '#ffffff' : P.bg, ol = P.outlineW * u;
+    const st = (col, wd, extra = '') => `<path d="${allD}" fill="none" stroke="${col}" stroke-width="${f1(Math.max(.3, wd))}" stroke-linecap="${Lo.cap}" stroke-linejoin="${Lo.join}" ${extra}/>`;
+    if (P.typeGlow > 0) { blur('tglow', P.glowR * u); art.push(st(P.accent, sw0, `filter="url(#tglow)" opacity="${P.typeGlow}"`)); }
+    let top = P.ink, topW = sw0;
+    if (P.fill === 'chrome' || P.fill === 'pearl') { art.push(st(hexMix(P.ink, '#ffffff', P.fill === 'chrome' ? .25 : .4), sw0 + 1.2 * u)); top = gradDef(P.fill); }
+    else if (P.fill === 'outline') { art.push(st(P.ink, sw0)); top = bgc; topW = sw0 - ol * 2; }
+    else if (P.fill === 'ghost') { blur('ghost', Math.max(2, P.glowR * u * .35)); art.push(st(P.ink, sw0, `opacity=".55" filter="url(#ghost)"`), st(P.ink, sw0)); top = bgc; topW = sw0 - ol * 1.4; }
+    else if (P.fill === 'concentric') { const gap = Math.max(2, sw0 * .45);
+      for (let i = 5; i >= 1; i--) art.push(st(i % 2 ? P.ink : bgc, sw0 + i * gap * 2 - (i % 2 ? 0 : ol * 2))); }
+    art.push(`<g fill="none" stroke="${top}" stroke-width="${f1(Math.max(.3, topW))}" stroke-linecap="${Lo.cap}" stroke-linejoin="${Lo.join}">${Lo.glyphs.map((g, i) => `<path data-i="${i}" id="${lid(g, i)}" d="${g.d}"/>`).join('')}</g>`);
+  } else {
+  if (P.typeGlow > 0) { blur('tglow', P.glowR * u); art.push(`<path d="${allD}" fill="${P.accent}" filter="url(#tglow)" opacity="${P.typeGlow}"/>`); }
+  let fill = P.ink, stroke = 'none', sw = 0;
+  if (P.fill === 'chrome') {
+    defs.push(`<linearGradient id="chrome" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(box.y0)}" x2="0" y2="${f1(box.y1)}">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".38" stop-color="${hexMix(P.ink, '#ffffff', .6)}"/><stop offset=".5" stop-color="${P.ink}"/>
+      <stop offset=".54" stop-color="#ffffff"/><stop offset=".78" stop-color="${hexMix(P.line, '#ffffff', .45)}"/><stop offset="1" stop-color="${hexMix(P.ink, '#ffffff', .2)}"/></linearGradient>`);
+    fill = 'url(#chrome)'; stroke = hexMix(P.ink, '#ffffff', .25); sw = .6 * u;
+  } else if (P.fill === 'pearl') {
+    defs.push(`<linearGradient id="pearl" gradientUnits="userSpaceOnUse" x1="${f1(box.x0)}" y1="${f1(box.y0)}" x2="${f1(box.x1)}" y2="${f1(box.y1)}">
+      ${['#ffd6ef','#cfeeff','#e6ffe0','#ece0ff','#cfe8ff','#ffe9d6'].map((c, i, a) => `<stop offset="${i / (a.length - 1)}" stop-color="${hexMix(c, P.ink, .12)}"/>`).join('')}</linearGradient>`);
+    fill = 'url(#pearl)'; stroke = hexMix(P.ink, '#ffffff', .4); sw = .6 * u;
+  } else if (P.fill === 'outline') { fill = 'none'; stroke = P.ink; sw = P.outlineW * u; }
+  else if (P.fill === 'ghost') { blur('ghost', Math.max(2, P.glowR * u * .35)); art.push(`<path d="${allD}" fill="${P.ink}" opacity=".55" filter="url(#ghost)"/>`); fill = 'none'; stroke = P.ink; sw = P.outlineW * u * .7; }
+  else if (P.fill === 'concentric') {
+    const gap = Math.max(2, box.h * .045), N = 5, bgc = P.bgMode === 'none' ? '#ffffff' : P.bg;
+    for (let i = N; i >= 1; i--) art.push(`<path d="${allD}" fill="none" stroke="${i % 2 ? P.ink : bgc}" stroke-width="${f1(i * gap * 2 - (i % 2 ? 0 : P.outlineW * u * 2))}" stroke-linejoin="round"/>`);
+    fill = P.ink; stroke = 'none';
+  }
+  art.push(`<g fill="${fill}" stroke="${stroke}" stroke-width="${f1(sw)}" stroke-linejoin="round">${Lo.glyphs.map((g, i) => `<path data-i="${i}" id="${lid(g, i)}" d="${g.d}"/>`).join('')}</g>`);
+  }
+  wrap(art, iWord, 'wordmark');
+  if (synTop.length) art.push(`<g id="synapses" inkscape:label="synapses" inkscape:groupmode="layer" opacity="${P.lineOp}">${synTop.join('')}</g>`);
+
+  /* potential trace */
+  const iTrA = art.length, iTrO = over.length;
+  if (P.apOn) {
+    const R = rng(P.seed * 31 + 9), y0 = H * P.apY, span = W * P.apWidth, x0 = box.cx - span / 2, amp = P.apAmp * box.h, spikes = [];
+    for (let i = 0; i < P.apSpikes; i++) spikes.push(.08 + (i + .2 + R() * .6) / Math.max(1, P.apSpikes) * .84);
+    const apf = t => { let v = 0; spikes.forEach(s => { const z = (t - s) / .012; v += Math.exp(-z * z) * 1 - .22 * Math.exp(-(((t - s - .028) / .02) ** 2)) + .1 * Math.exp(-(((t - s + .02) / .012) ** 2)); }); return v; };
+    const pts = []; for (let i = 0; i <= 600; i++) { const t = i / 600; pts.push([x0 + t * span, y0 - apf(t) * amp + (R() - .5) * u * .8]); }
+    art.push(`<path d="${polyD(pts)}" stroke="${P.line}" stroke-width="${f1(1.1 * u)}" fill="none" stroke-linejoin="round"/>`);
+    art.push(`<path d="M${f1(x0)} ${f1(y0 + 8 * u)}H${f1(x0 + span)}" stroke="${P.line}" stroke-width="${f1(.5 * u)}" stroke-dasharray="${f1(2 * u)} ${f1(3 * u)}" opacity=".7"/>`);
+    over.push(`<path d="${textD(lf, '−70 mV', x0 - 10 * u, y0 + ls * .35, ls * .8, 'end', lt)}${textD(lf, '+40 mV', x0 - 10 * u, y0 - amp + ls * .35, ls * .8, 'end', lt)}" fill="${P.ink}"/>`);
+  }
+
+  wrap(art, iTrA, 'potential-trace'); wrap(over, iTrO, 'trace-labels');
+  /* callouts */
+  const iCall = over.length;
+  if (P.callouts > 0 && lf) {
+    const R = rng(P.seed * 613 + 1), labels = P.labels.split(',').map(s => s.trim()).filter(Boolean);
+    const targets = [...D.tips.map(t => ({ x: t[0], y: t[1] })), ...SY.map(s => ({ x: s.curve[s.curve.length - 1][0], y: s.curve[s.curve.length - 1][1] })), ...Lo.pts.filter((_, i) => i % 7 === 0)];
+    const chosen = [];
+    for (let t = 0; t < 400 && chosen.length < P.callouts && targets.length; t++) {
+      const c = targets[Math.floor(R() * targets.length)];
+      if (chosen.every(o => Math.hypot(o.x - c.x, o.y - c.y) > Math.min(W, H) * .12)) chosen.push(c);
+    }
+    let lines = '', dots = '', txt = ''; const usedY = [];
+    chosen.forEach((c, i) => {
+      const lab = (P.numbered ? String(i + 1).padStart(2, '0') + '  ' : '') + (labels[i % Math.max(1, labels.length)] || '');
+      const tw = textW(lf, lab, ls, lt) + 6 * u, d1 = Math.min(W, H) * (.05 + R() * .05), d2 = Math.min(W, H) * (.05 + R() * .06);
+      let dx = c.x < box.cx ? -1 : 1; const dy = c.y < box.cy ? -1 : 1;
+      const room = sx => sx > 0 ? W - m - (c.x + d1 + d2) : (c.x - d1 - d2) - m;
+      if (room(dx) < tw && room(-dx) > room(dx)) dx = -dx;            // flip to the side with space
+      let p1 = [c.x + dx * d1, c.y + dy * d1], p2 = [p1[0] + dx * d2, p1[1]];
+      p2[0] = dx > 0 ? Math.min(p2[0], W - m - tw) : Math.max(p2[0], m + tw);
+      if ((p2[0] - p1[0]) * dx < 0) p1[0] = p2[0];
+      let ly = Math.max(m * 2.2, Math.min(H - m * 2.2, p1[1]));
+      for (let g = 0; g < 20 && usedY.some(o => o.s === dx && Math.abs(o.y - ly) < ls * 1.9); g++) ly += dy * ls * 1.9;
+      ly = Math.max(m * 2.2, Math.min(H - m * 2.2, ly)); usedY.push({ s: dx, y: ly }); p1[1] = p2[1] = ly;
+      lines += `M${f1(c.x)} ${f1(c.y)}L${f1(p1[0])} ${f1(p1[1])}L${f1(p2[0])} ${f1(p2[1])}`;
+      dots += `<circle cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(3.2 * u)}"/>`;
+      txt += textD(lf, lab, p2[0] + dx * 6 * u, p2[1] + ls * .33, ls, dx > 0 ? 'start' : 'end', lt);
+    });
+    over.push(`<path d="${lines}" stroke="${P.ink}" stroke-width="${f1(.7 * u)}" fill="none"/>`, `<g fill="none" stroke="${P.ink}" stroke-width="${f1(.9 * u)}">${dots}</g>`, `<path d="${txt}" fill="${P.ink}"/>`);
+  }
+
+  wrap(over, iCall, 'callouts');
+  /* specimen frame, corners, ruler, scale bar */
+  let iF = over.length;
+  if (lf) {
+    const sub = s => String(s || '').replaceAll('{seed}', String(P.seed).padStart(4, '0')).replaceAll('{w}', W).replaceAll('{h}', H);
+    let t = '';
+    t += textD(lf, sub(P.tl), m, m + ls * .35, ls, 'start', lt) + textD(lf, sub(P.tr), W - m, m + ls * .35, ls, 'end', lt);
+    t += textD(lf, sub(P.bl), m, H - m + ls * .35, ls, 'start', lt) + textD(lf, sub(P.br), W - m, H - m + ls * .35, ls, 'end', lt);
+    over.push(`<path d="${t}" fill="${P.ink}"/>`);
+  }
+  wrap(over, iF, 'captions'); iF = over.length;
+  if (P.frame) {
+    const c = 9 * u, i = m * .45; let d = '';
+    [[i, i], [W - i, i], [i, H - i], [W - i, H - i]].forEach(([x, y]) => { d += `M${f1(x - c)} ${f1(y)}h${f1(2 * c)}M${f1(x)} ${f1(y - c)}v${f1(2 * c)}`; });
+    d += `M${f1(m)} ${f1(m * 1.9)}H${f1(W - m)}M${f1(m)} ${f1(H - m * 1.9)}H${f1(W - m)}`;
+    over.push(`<path d="${d}" stroke="${P.ink}" stroke-width="${f1(.7 * u)}" fill="none"/>`,
+      `<g fill="none" stroke="${P.ink}" stroke-width="${f1(.7 * u)}">${[[i, i], [W - i, i], [i, H - i], [W - i, H - i]].map(([x, y]) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(c * .55)}"/>`).join('')}</g>`);
+  }
+  wrap(over, iF, 'specimen-frame'); iF = over.length;
+  if (P.ruler) {
+    let d = ''; const st = 10 * u;
+    for (let x = m, k = 0; x <= W - m; x += st, k++) { const l = k % 10 === 0 ? 9 : k % 5 === 0 ? 6 : 3; d += `M${f1(x)} ${f1(m * 1.9)}v${f1(l * u)}`; }
+    for (let y = m * 1.9, k = 0; y <= H - m * 1.9; y += st, k++) { const l = k % 10 === 0 ? 9 : k % 5 === 0 ? 6 : 3; d += `M${f1(m)} ${f1(y)}h${f1(l * u)}`; }
+    over.push(`<path d="${d}" stroke="${P.ink}" stroke-width="${f1(.6 * u)}" fill="none" opacity=".8"/>`);
+  }
+  wrap(over, iF, 'ruler'); iF = over.length;
+  if (P.scalebar && lf) {
+    const bw = box.w * .12, x1 = W - m, x0 = x1 - bw, y = H - m * 1.9 - 16 * u;
+    over.push(`<path d="M${f1(x0)} ${f1(y)}H${f1(x1)}M${f1(x0)} ${f1(y - 4 * u)}v${f1(8 * u)}M${f1(x1)} ${f1(y - 4 * u)}v${f1(8 * u)}" stroke="${P.ink}" stroke-width="${f1(1.2 * u)}" fill="none"/>`,
+      `<path d="${textD(lf, '50 µm', (x0 + x1) / 2, y - 9 * u, ls * .8, 'middle', lt)}" fill="${P.ink}"/>`);
+  }
+
+  wrap(over, iF, 'scale-bar');
+  /* compose: bloom under, art, soft focus over — each its own named layer */
+  const needRef = P.bloom > 0 || P.soften > 0;
+  let body = LG('background', back.join(''));
+  if (P.bloom > 0) { blur('bloom', 22 * u); body += LG('bloom', `<use href="#drawing" filter="url(#bloom)" opacity="${P.bloom}"/>`); }
+  body += needRef ? `<g id="drawing" inkscape:label="drawing" inkscape:groupmode="layer">${art.join('')}</g>` : art.join('');
+  if (P.soften > 0) { blur('soft', 5 * u); body += LG('soft-focus', `<use href="#drawing" filter="url(#soft)" opacity="${P.soften}"/>`); }
+  body += over.join('');
+  return { svg: `<defs>${defs.join('')}</defs>${body}`, Lo };
+}
+
+/* ───────────────────────── stage ───────────────────────── */
+const $ = s => document.querySelector(s), art = $('#art'), status = $('#status');
+let raf = 0, lastLo = null;
+function render() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+  if (!FONT && P.src === 'font') return;
+  try {
+    const t0 = performance.now(); const { svg, Lo } = build(); lastLo = Lo;
+    art.setAttribute('viewBox', `0 0 ${W} ${H}`); art.setAttribute('width', W); art.setAttribute('height', H); sizeFrame();
+    art.style.background = P.bgMode === 'none' ? 'repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/20px 20px' : P.bg;
+    let selBox = '';
+    if (sel >= 0 && Lo.glyphs[sel]) { const c = Lo.glyphs[sel].contours.flat(); if (c.length) {
+      const xs = c.map(p => p[0]), ys = c.map(p => p[1]), u = Math.min(W, H) / 1080, pad = 6 * u + (Lo.stroke || 0) / 2;
+      selBox = `<rect class="ui" x="${f1(Math.min(...xs) - pad)}" y="${f1(Math.min(...ys) - pad)}" width="${f1(Math.max(...xs) - Math.min(...xs) + pad * 2)}" height="${f1(Math.max(...ys) - Math.min(...ys) + pad * 2)}" fill="none" stroke="#ff2d55" stroke-width="${f1(1.2 * u)}" stroke-dasharray="${f1(4 * u)} ${f1(3 * u)}" pointer-events="none"/>`; } }
+    art.innerHTML = svg + selBox;
+    status.textContent = '';
+    $('#teleLook').textContent = lookName; $('#teleSeed').textContent = String(P.seed).padStart(4, '0');
+  } catch (e) { console.error(e); status.textContent = 'error: ' + e.message; }
+}); }
+
+/* the artboard follows the output size; refit the view whenever it changes */
+const frame = $('#frame'); let frameWH = '';
+function sizeFrame() { const k = W + 'x' + H; if (k === frameWH) return; frameWH = k;
+  frame.style.width = W + 'px'; frame.style.height = H + 'px'; frame.dataset.w = W; frame.dataset.h = H;
+  document.querySelectorAll('[data-size-read]').forEach(r => r.textContent = `${W} × ${H}`);
+  requestAnimationFrame(() => HTY.canvas && HTY.canvas.fit()); }
+let rzT = 0; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => HTY.canvas && HTY.canvas.fit(), 120); });
+
+async function ensureFonts() {
+  const spec = FONTS[P.font];
+  if (P.src !== 'font') {}
+  else if (P.font === 'custom') { if (customFont) FONT = customFont.f; else { status.textContent = 'upload a font (.ttf / .otf / .woff)'; $('#fontFile').click(); } }
+  else {
+    const ws = spec[1]; if (!ws.includes(+P.weight)) P.weight = String(ws.reduce((a, b) => Math.abs(b - P.weight) < Math.abs(a - P.weight) ? b : a));
+    status.textContent = 'loading ' + spec[0] + '…';
+    try { FONT = await loadFont(P.font, P.weight); } catch (e) { status.textContent = 'could not load font (offline?)'; return; }
+  }
+  try { LFONT = await loadFont(P.labelFont, LABEL_FONTS[P.labelFont][1]); } catch (e) { LFONT = null; }
+  syncWeights(); render();
+}
+
+/* ───────────────────────── controls (sheeren-tools kit markup) ───────────────────────── */
+const ctl = $('#ctl');
+const IC = {
+  look:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  type:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+  pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+  set:'<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
+  wave:'<path d="M3 12c3-6 6 6 9 0s6 6 9 0"/>',
+  dendrite:'<path d="M12 21v-7M12 14l-5-5M12 14l5-6M7 9l-3-1M7 9V5M17 8l3-2M17 8l1 4"/><circle cx="12" cy="14" r="1.6"/>',
+  synapse:'<path d="M3 16c4-9 14-9 18 0"/><circle cx="3" cy="16" r="1.6"/><circle cx="21" cy="16" r="1.6"/>',
+  net:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6.3l10 .5M6 8l5 8.3M18 9l-5 7.4"/>',
+  grid:'<path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  callout:'<circle cx="7" cy="7" r="3"/><path d="M9.5 9.5L15 15h6"/>',
+  frame:'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>',
+  label:'<path d="M4 7h16M4 12h10M4 17h13"/>',
+  fold:'<path d="M3 15c3-4 5 2 8-2s5 2 10-3"/><path d="M3 20c3-4 5 2 8-2s5 2 10-3"/>',
+  pulse:'<path d="M2 13h5l2-6 3 12 3-9 2 3h5"/>',
+  colour:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" opacity=".35"/>',
+  fill:'<path d="M5 18L12 4l7 14z"/><path d="M8 13h8"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  canvas:'<rect x="4" y="3" width="16" height="18" rx="2"/>',
+  export:'<path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+  key:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  cursor:'<path d="M5 3l14 8-6 2-3 6z"/>',
+};
+const svgI = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k] || ''}</svg>`;
+const CHEV = '<svg class="hty-select-chev" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2l5 4 5-4"/></svg>';
+const gh = (ic, h) => `<div class="group-h">${svgI(ic)}<span class="lbl">${h}</span></div>`;
+const LBL = { bgMode: 'Backdrop', bg: 'Bg', ink: 'Type', line: 'Neuron', accent: 'Glow', haze: 'Haze' };   // UI-only label overrides
+const lab = s => LBL[s.k] && s.t !== 'c' ? LBL[s.k] : s.l;
+
+/* which controls sit where — every SPEC key appears exactly once (checked at boot) */
+const TABS = [
+  { key:'look', label:'Look', groups:[ { custom:'looks' }, { custom:'mine' } ] },
+  { key:'type', label:'Type', groups:[
+    { custom:'letter' },
+    { h:'Wordmark', ic:'type', keys:['text','src','font','weight','kase'], after:'font' },
+    { h:'Construction', ic:'pen', when:'built', keys:['cWeight','cWidth','cRound','cSoft','cGap','cCap','cJoin','cAsc','cDesc','cBar','cDotGap','cWide'],
+      note:'Spacing is in stroke widths: <b>−1</b> merges neighbouring stems.' },
+    { h:'Setting', ic:'set', keys:['size','posY','track','stretch','skew'] },
+    { h:'Rhythm', ic:'wave', keys:['wave','waveF','scaleWave'] } ] },
+  { key:'neurons', label:'Neurons', groups:[
+    { h:'Dendrites', ic:'dendrite', keys:['dCount','dMode','dLen','dBranch','dDepth','dWander','dWidth','dSpines','dBouton','dAvoid'], note:'They sprout from the letter edges: the letters are the cell bodies.' },
+    { h:'Synapses · axons', ic:'synapse', keys:['sCount','sStyle','sArc','sBelow','sWidth','sBouton','sVes'] },
+    { h:'Connectome', ic:'net', keys:['nCount','nSpread','nLink','nSize','nPulse'] } ] },
+  { key:'diagram', label:'Diagram', groups:[
+    { h:'Callouts', ic:'callout', keys:['callouts','numbered','labels'] },
+    { h:'Specimen frame', ic:'frame', keys:['frame','ruler','scalebar','tl','tr','bl','br'], note:'Use <b>{seed}</b> in any corner to print the seed.' },
+    { h:'Label type', ic:'label', keys:['labelFont','labelSize','labelTrack'] },
+    { h:'Grid', ic:'grid', keys:['grid','gridSize','gridOp'] },
+    { h:'Cortex folds', ic:'fold', keys:['cLevels','cScale','cExtent','cOp'] },
+    { h:'Potential trace', ic:'pulse', keys:['apOn','apY','apAmp','apSpikes','apWidth'] } ] },
+  { key:'surface', label:'Surface', groups:[
+    { custom:'colour' },
+    { h:'Fill', ic:'fill', keys:['fill','outlineW','bgMode'] },
+    { h:'Glow & focus', ic:'sun', keys:['typeGlow','glowR','lineGlow','lineOp','bloom','soften'] } ] },
+  { key:'output', label:'Output', groups:[ { h:'Canvas', ic:'canvas', keys:['canvas','seed'] }, { custom:'export' }, { custom:'keys' } ] },
+];
+
+function ctrlHTML(s) {
+  const id = 'c-' + s.k, L = lab(s);
+  if (s.k === 'seed') return `<div class="field"><span class="name">${L}</span><div class="stepper"><button data-step="-1" title="Previous seed">−</button><div class="vs"></div><input type="number" id="${id}" data-k="seed" min="1" max="9999"/><div class="vs"></div><button data-step="1" title="Next seed">+</button></div></div>`;
+  if (s.t === 'r') return `<div class="field"><div class="field-head"><label class="name" for="${id}">${L}</label><span class="val num" data-o="${s.k}"></span></div><input type="range" id="${id}" data-k="${s.k}" min="${s.min}" max="${s.max}" step="${s.st}" title="Double-click to reset"/></div>`;
+  if (s.t === 's') return `<div class="field"><span class="name">${L}</span>${selHTML(s)}</div>`;
+  if (s.t === 'c') return `<div class="field"><label class="name" for="${id}">${L}</label><input type="color" id="${id}" data-k="${s.k}"/></div>`;
+  if (s.t === 'b') return `<div class="switch"><span class="name">${L}</span><div class="track-sw" id="${id}" data-k="${s.k}" role="switch" tabindex="0"></div></div>`;
+  if (s.t === 'x') return `<div class="field"><label class="name" for="${id}">${L}</label><input type="text" id="${id}" data-k="${s.k}" spellcheck="false"/></div>`;
+  if (s.t === 'ta') return `<div class="field"><label class="name" for="${id}">${L}</label><textarea id="${id}" data-k="${s.k}" spellcheck="false" placeholder="comma separated"></textarea></div>`;
+}
+/* hidden native <select> (keeps the data-k wiring) + the kit's popover */
+function selHTML(s) {
+  const id = 'c-' + s.k;
+  return `<span class="an-selwrap" data-for="${s.k}"><select id="${id}" data-k="${s.k}" hidden>${s.o.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>
+    <div class="hty-select" data-native="${id}"><button class="hty-select-btn" type="button"><span class="hty-select-val">${esc((s.o[0] || ['', ''])[1])}</span>${CHEV}</button>
+    <div class="hty-select-menu" role="listbox">${s.o.map(([v, l]) => `<button class="hty-opt" type="button" data-value="${v}">${esc(l)}</button>`).join('')}</div></div></span>`;
+}
+function syncSel(k) {   // reflect the native value into the popover without firing change
+  const el = document.getElementById('c-' + k), box = el && el.nextElementSibling; if (!box) return;
+  box.querySelectorAll('.hty-opt').forEach(o => { const on = o.dataset.value === String(el.value); o.classList.toggle('is-selected', on);
+    if (on) box.querySelector('.hty-select-val').textContent = o.textContent.trim(); });
+  box.classList.toggle('is-disabled', !!el.disabled);
+}
+
+const CUSTOM = {
+  looks: () => `<div class="group">${gh('look', 'Looks')}<div class="chips" id="looks">${Object.keys(LOOKS).map(n => `<button class="chip" data-look="${n}">${n}</button>`).join('')}</div>
+    <p class="note">A look sets type, neurons, diagram and surface. Your text, canvas, seed and corner texts stay.</p></div>`,
+  mine: () => `<div class="group">${gh('copy', 'My looks')}<div class="field"><input type="text" id="lookNameIn" placeholder="Name this look…" spellcheck="false"/></div>
+    <div class="btn-row"><button class="btn ghost sm" id="saveLook">Save current look</button></div><div class="chips" id="myLooks"></div></div>`,
+  letter: () => `<div class="group an-sel" id="letter" hidden>${gh('cursor', 'Selected letter')}<div id="letterCtl"></div></div>`,
+  colour: () => `<div class="group">${gh('colour', 'Colour')}<div class="field"><span class="name">Palette</span>${selHTML(SPEC.palette)}</div>
+    <div class="an-sw">${['bg','ink','line','accent','haze'].map(k => `<label title="${SPEC[k].l}"><input type="color" id="c-${k}" data-k="${k}"/><span class="lbl">${LBL[k]}</span></label>`).join('')}</div></div>`,
+  export: () => `<div class="group">${gh('export', 'Export')}<div class="field"><span class="name">PNG scale</span>${selHTML(SPEC.pngScale)}</div>
+    <div class="btn-row"><button class="btn sm" id="svgBtn2">${svgI('export')}SVG · layers</button><button class="btn ghost sm" id="pngBtn">PNG</button></div>
+    <div class="btn-row"><button class="btn ghost sm" id="copyBtn2">${svgI('copy')}Copy SVG</button></div>
+    <p class="note">Every part is its own named layer in Illustrator, Figma and Inkscape. Typeface letters export as outlines, constructed letters as strokes.</p></div>`,
+  keys: () => `<div class="group">${gh('key', 'Keys')}<div class="an-keys">
+    <span class="kbd">S</span><span>New seed</span><span class="kbd">M</span><span>Mutate</span>
+    <span class="kbd">⌘Z</span><span>Undo · ⇧⌘Z redo</span><span class="kbd">E</span><span>Export SVG</span>
+    <span class="kbd">V · H</span><span>Select · pan tool</span><span class="kbd">Space</span><span>Drag to pan · scroll to zoom</span>
+    <span class="kbd">0</span><span>Fit to view</span><span class="kbd">← →</span><span>Nudge letter · ⇧ ×10</span>
+    <span class="kbd">[ ]</span><span>Scale letter</span><span class="kbd">, .</span><span>Rotate letter</span>
+    <span class="kbd">⌫</span><span>Reset letter</span><span class="kbd">Esc</span><span>Deselect</span></div></div>`,
+};
+
+(function buildUI() {
+  const rail = $('#rail'), sp = rail.querySelector('.sp'), used = new Set();
+  TABS.forEach((t, i) => {
+    sp.insertAdjacentHTML('beforebegin', `<button class="tab${i === 0 ? ' active' : ''}" data-tab="${t.key}">${t.label}</button>`);
+    const html = t.groups.map(g => {
+      if (g.custom) return CUSTOM[g.custom]();
+      g.keys.forEach(k => used.add(k));
+      return `<div class="group"${g.when ? ` data-when="${g.when}"` : ''}>${gh(g.ic, g.h)}${g.keys.map(k => `<div class="an-c" data-c="${k}">${ctrlHTML(SPEC[k])}</div>`).join('')}${
+        g.after === 'font' ? '<div class="an-c" data-c="fontUp"><button class="btn ghost sm" id="fontUpBtn" style="width:100%;justify-content:center">Upload a font…</button></div>' : ''}${g.note ? `<p class="note">${g.note}</p>` : ''}</div>`; }).join('');
+    ctl.insertAdjacentHTML('beforeend', `<div class="panel-grid" data-tab-panel="${t.key}"${i ? ' style="display:none"' : ''}>${html}</div>`);
+  });
+  ['palette','bg','ink','line','accent','haze','pngScale'].forEach(k => used.add(k));
+  const missing = SPECS.filter(s => !used.has(s.k)).map(s => s.k); if (missing.length) console.warn('controls without a place:', missing);
+  ctl.insertAdjacentHTML('beforeend', '<input type="file" id="fontFile" accept=".ttf,.otf,.woff" hidden/>');
+})();
+const looksEl = $('#looks');
+
+function syncWeights() {   // rebuild the weight popover for the current typeface
+  const ws = P.font === 'custom' ? [400] : FONTS[P.font][1], s = { ...SPEC.weight, o: ws.map(w => [String(w), String(w)]) };
+  const wrap = document.querySelector('.an-selwrap[data-for="weight"]'); wrap.outerHTML = selHTML(s);
+  const el = $('#c-weight'); el.value = String(P.weight); el.disabled = ws.length < 2; HTY.init(el.parentElement); syncSel('weight'); }
+const fmt = (s, v) => s.st >= 1 ? String(Math.round(v)) : (+v).toFixed(s.st >= .1 ? 1 : 2);
+function syncUI() {
+  SPECS.forEach(s => { const el = document.getElementById('c-' + s.k); if (!el) return;
+    if (s.t === 'b') { el.classList.toggle('on', !!P[s.k]); el.setAttribute('aria-checked', !!P[s.k]); }
+    else if (document.activeElement !== el) el.value = P[s.k];
+    if (s.t === 'r' && s.k !== 'seed') { document.querySelector(`[data-o="${s.k}"]`).textContent = fmt(s, P[s.k]); HTY.paintRange(el); }
+    if (s.t === 's') syncSel(s.k); });
+  // show only what the current letter source uses
+  document.querySelectorAll('[data-when]').forEach(g => g.hidden = P.src !== g.dataset.when);
+  ['font','weight','track'].forEach(k => document.querySelector(`[data-c="${k}"]`).hidden = P.src !== 'font');
+  document.querySelector('[data-c="fontUp"]').hidden = P.src !== 'font';
+  document.querySelector('[data-c="outlineW"]').hidden = !/outline|ghost|concentric/.test(P.fill);
+  looksEl.querySelectorAll('.chip').forEach(b => b.classList.toggle('active', b.dataset.look === lookName));
+  renderMine(); letterUI();
+}
+const FONT_KEYS = new Set(['font', 'weight', 'labelFont', 'src']);
+function setParam(k, v) {
+  const s = SPEC[k]; P[k] = v;
+  if (k === 'palette') Object.assign(P, pal(v));
+  if (k === 'canvas') [W, H] = v.split('x').map(Number);
+  if (k === 'text') O.length = Math.min(O.length, [...v].length);
+  if (!lookName.endsWith('*')) lookName += ' *';
+  syncUI(); commit(); FONT_KEYS.has(k) ? ensureFonts() : render();
+}
+ctl.addEventListener('input', e => { const k = e.target.dataset.k; if (!k || e.target.tagName === 'SELECT') return; const s = SPEC[k];
+  let v = s.t === 'r' ? +e.target.value : e.target.value;
+  if (k === 'seed') v = Math.max(1, Math.min(9999, Math.round(v) || 1));
+  setParam(k, v); });
+ctl.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && e.target.dataset.k) setParam(e.target.dataset.k, e.target.value); });
+ctl.addEventListener('click', e => { const sw = e.target.closest('.track-sw[data-k]'); if (sw) setParam(sw.dataset.k, sw.classList.contains('on')); });
+ctl.addEventListener('keydown', e => { const sw = e.target.closest('.track-sw[data-k]'); if (sw && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); sw.click(); } });
+ctl.addEventListener('dblclick', e => { const k = e.target.dataset.k; if (k && SPEC[k].t === 'r' && k !== 'seed') { P[k] = SPEC[k].d; syncUI(); commit(); render(); } });
+$('#fontFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return;
+  try { customFont = { f: opentype.parse(await f.arrayBuffer()), n: f.name }; P.font = 'custom'; FONT = customFont.f; syncWeights(); syncUI(); render(); ANEMOIA.toast(f.name + ' loaded'); } catch (err) { status.textContent = 'could not read that font'; } });
+$('#fontUpBtn').onclick = () => $('#fontFile').click();
+
+/* looks, shuffle, mutate */
+looksEl.addEventListener('click', e => { const b = e.target.closest('[data-look]'); if (!b) return; const n = b.dataset.look;
+  const keep = { text: P.text, canvas: P.canvas, seed: P.seed, tl: P.tl, tr: P.tr, bl: P.bl, br: P.br, labels: P.labels, pngScale: P.pngScale };
+  P = { ...DEFAULTS, ...LOOKS[n], ...keep }; lookName = n; syncUI(); commit(true); ensureFonts(); });
+$('#shuffle').onclick = () => { P.seed = 1 + Math.floor(Math.random() * 9999); syncUI(); commit(true); render(); };
+const MUTATE = ['dCount','dLen','dBranch','dWander','dWidth','dSpines','sCount','sArc','sBelow','nCount','nSpread','cLevels','cScale','callouts','typeGlow','glowR','lineGlow','bloom','wave','track'];
+$('#mutate').onclick = () => { const R = Math.random;
+  MUTATE.forEach(k => { const s = SPEC[k]; if (R() < .5) return; let v = P[k] + (R() - .5) * (s.max - s.min) * .18; v = Math.max(s.min, Math.min(s.max, Math.round(v / s.st) * s.st)); P[k] = +v.toFixed(3); });
+  P.seed = 1 + Math.floor(R() * 9999); if (!lookName.endsWith('*')) lookName += ' *'; syncUI(); commit(true); render(); };
+
+/* my looks — saved in their own key (anemoia-wordmark-looks); the session state key is untouched */
+const MY = { get: () => { try { return JSON.parse(localStorage.getItem('anemoia-wordmark-looks') || '[]'); } catch (e) { return []; } },
+             put: v => { try { localStorage.setItem('anemoia-wordmark-looks', JSON.stringify(v)); } catch (e) {} } };
+function renderMine() { const L = MY.get(), box = $('#myLooks'); if (!box) return;
+  box.innerHTML = L.length ? L.map((l, i) => `<button class="chip${lookName === l.name ? ' active' : ''}" data-mine="${i}">${esc(l.name)}<span class="x" data-del="${i}" title="Delete">×</span></button>`).join('')
+    : '<span class="an-empty">Nothing saved yet.</span>'; }
+$('#saveLook').onclick = () => { const inp = $('#lookNameIn'), name = (inp.value || '').trim() || lookName.replace(/ \*$/, '') + ' ' + (MY.get().length + 1);
+  const L = MY.get().filter(l => l.name !== name); L.push({ name, P: { ...P }, O: JSON.parse(JSON.stringify(O)) }); MY.put(L);
+  lookName = name; inp.value = ''; syncUI(); commit(true); ANEMOIA.toast(`Saved “${name}”`); };
+$('#lookNameIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#saveLook').click(); });
+$('#myLooks').addEventListener('click', e => { const L = MY.get(), del = e.target.closest('[data-del]');
+  if (del) { const n = L[+del.dataset.del]; if (n && confirm(`Delete “${n.name}”?`)) { L.splice(+del.dataset.del, 1); MY.put(L); renderMine(); } return; }
+  const b = e.target.closest('[data-mine]'); if (!b) return; const l = L[+b.dataset.mine];
+  P = { ...DEFAULTS, ...l.P }; O = l.O || []; lookName = l.name; if (P.font === 'custom' && !customFont) P.font = 'michroma';
+  [W, H] = P.canvas.split('x').map(Number); syncUI(); commit(true); ensureFonts(); });
+
+/* history + persistence */
+const hist = [], fut = []; let last = null, ht = 0;
+const snap = () => JSON.stringify({ P, O, lookName });
+function commit(now) { clearTimeout(ht); const go = () => { const s = snap(); if (s === last) return; if (last) { hist.push(last); if (hist.length > 150) hist.shift(); } fut.length = 0; last = s; try { localStorage.setItem('anemoia-wordmark', s); } catch (e) {} };
+  now ? go() : (ht = setTimeout(go, 300)); }
+function restore(s) { const o = JSON.parse(s); const prevFont = P.font + P.weight + P.labelFont; P = { ...DEFAULTS, ...o.P }; O = o.O || []; lookName = o.lookName || 'Custom'; last = s;
+  [W, H] = P.canvas.split('x').map(Number); syncUI(); (P.font + P.weight + P.labelFont) !== prevFont || !FONT ? ensureFonts() : render(); try { localStorage.setItem('anemoia-wordmark', s); } catch (e) {} }
+function undo() { commit(true); if (!hist.length) return; fut.push(last); restore(hist.pop()); }
+function redo() { if (!fut.length) return; hist.push(last); restore(fut.pop()); }
+$('#undo').onclick = undo; $('#redo').onclick = redo;
+
+/* letter selection + drag */
+function letterUI() {
+  const box = $('#letter'); box.hidden = sel < 0;
+  if (sel < 0) return; const o = O[sel] || {};
+  const ch = lastLo && lastLo.glyphs[sel] ? lastLo.glyphs[sel].ch : '';
+  $('#letterCtl').innerHTML = `<div class="an-letter-id"><b>${esc(ch)}</b><span class="lbl">letter ${sel + 1} of ${lastLo ? lastLo.glyphs.length : '–'}</span></div>
+    ${[['s','Scale',.3,3,.01,1],['r','Rotate',-180,180,.5,0],['dx','Shift X',-400,400,1,0],['dy','Shift Y',-400,400,1,0]].map(([k, l, a, b, st, d]) =>
+    `<div class="field"><div class="field-head"><span class="name">${l}</span><span class="val num">${(+(o[k] ?? d)).toFixed(st < 1 ? 2 : 0)}</span></div><input type="range" data-lk="${k}" min="${a}" max="${b}" step="${st}" value="${o[k] ?? d}"/></div>`).join('')}
+    <div class="btn-row"><button class="btn ghost sm" id="lReset">Reset letter</button><button class="btn ghost sm" id="lAll">Reset all</button></div>`;
+  HTY.init($('#letterCtl'));
+}
+$('#letterCtl').addEventListener('input', e => { const k = e.target.dataset.lk; if (!k || sel < 0) return; O[sel] = { ...(O[sel] || {}), [k]: +e.target.value };
+  e.target.closest('.field').querySelector('.val').textContent = (+e.target.value).toFixed(+e.target.step < 1 ? 2 : 0); commit(); render(); });
+$('#letterCtl').addEventListener('click', e => { if (e.target.id === 'lReset') { O[sel] = {}; } else if (e.target.id === 'lAll') { O = []; } else return; letterUI(); commit(true); render(); });
+function showTypeTab() { const t = document.querySelector('.tab[data-tab="type"]'); if (t && !t.classList.contains('active')) t.click(); }
+
+let drag = null;
+art.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || $('#stage').classList.contains('grab')) return;      // pan tool / space / middle button → tool-ui pans
+  const g = e.target.closest('[data-i]');
+  if (!g) { if (sel >= 0) { sel = -1; letterUI(); render(); } return; }
+  sel = +g.dataset.i; const o = O[sel] || {}; drag = { x: e.clientX, y: e.clientY, dx: o.dx || 0, dy: o.dy || 0 };
+  art.setPointerCapture(e.pointerId); art.classList.add('drag'); showTypeTab(); letterUI(); render(); e.preventDefault(); e.stopPropagation();
+});
+art.addEventListener('pointermove', e => { if (!drag || !lastLo) return;
+  const ratio = art.getBoundingClientRect().width / W, s = lastLo.scale;
+  O[sel] = { ...(O[sel] || {}), dx: Math.round(drag.dx + (e.clientX - drag.x) / ratio / s), dy: Math.round(drag.dy + (e.clientY - drag.y) / ratio / s) }; render(); });
+const endDrag = () => { if (drag) { drag = null; art.classList.remove('drag'); letterUI(); commit(true); } };
+art.addEventListener('pointerup', endDrag); art.addEventListener('pointercancel', endDrag);
+
+addEventListener('keydown', e => {
+  if (/input|textarea|select/i.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); $('#copyBtn').click(); return; }
+  if (mod) return;
+  if (sel >= 0) {
+    const o = O[sel] = { ...(O[sel] || {}) }, st = e.shiftKey ? 10 : 1; let hit = true;
+    if (e.key === 'ArrowLeft') o.dx = (o.dx || 0) - st; else if (e.key === 'ArrowRight') o.dx = (o.dx || 0) + st;
+    else if (e.key === 'ArrowUp') o.dy = (o.dy || 0) - st; else if (e.key === 'ArrowDown') o.dy = (o.dy || 0) + st;
+    else if (e.key === '[') o.s = +((o.s || 1) * .97).toFixed(3); else if (e.key === ']') o.s = +((o.s || 1) / .97).toFixed(3);
+    else if (e.key === ',') o.r = (o.r || 0) - (e.shiftKey ? 15 : 2); else if (e.key === '.') o.r = (o.r || 0) + (e.shiftKey ? 15 : 2);
+    else if (e.key === 'Backspace' || e.key === 'Delete') O[sel] = {};
+    else if (e.key === 'Escape') { sel = -1; } else hit = false;
+    if (hit) { e.preventDefault(); letterUI(); commit(); render(); return; }
+  }
+  if (e.target.type === 'range') return;
+  const k = e.key.toLowerCase();
+  if (k === 's') $('#shuffle').click(); else if (k === 'm') $('#mutate').click(); else if (k === 'e') $('#svgBtn').click();
+  else if (k === 'v') $('#toolSel').click(); else if (k === 'h') $('#toolPan').click(); else if (k === '0') document.querySelector('[data-zoom="reset"]').click();
+});
+
+/* export */
+function cleanSVG(scale = 1) {
+  const c = art.cloneNode(true); c.querySelectorAll('.ui').forEach(n => n.remove()); c.querySelectorAll('[data-i]').forEach(n => n.removeAttribute('data-i'));
+  c.removeAttribute('id'); c.removeAttribute('style'); c.removeAttribute('class'); c.setAttribute('width', W * scale); c.setAttribute('height', H * scale);
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink'); c.setAttribute('xmlns:inkscape', 'http://www.inkscape.org/namespaces/inkscape');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + c.outerHTML.replaceAll(' href="#', ' xlink:href="#');
+}
+const fname = ext => `anemoia_${(P.text || 'wordmark').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}_${String(P.seed).padStart(4, '0')}.${ext}`;
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+$('#svgBtn').onclick = () => { download(new Blob([cleanSVG()], { type: 'image/svg+xml' }), fname('svg')); ANEMOIA.toast('SVG saved · ' + fname('svg')); };
+$('#copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(cleanSVG()); ANEMOIA.toast('SVG copied · paste into Figma or Illustrator'); } catch (e) { ANEMOIA.toast('Clipboard blocked by the browser'); } };
+$('#svgBtn2').onclick = () => $('#svgBtn').click(); $('#copyBtn2').onclick = () => $('#copyBtn').click();
+$('#pngBtn').onclick = () => { const k = +P.pngScale; status.textContent = 'rendering PNG…';
+  const img = new Image(); const url = URL.createObjectURL(new Blob([cleanSVG(k)], { type: 'image/svg+xml' }));
+  img.onload = () => { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    c.toBlob(b => { download(b, fname('png')); status.textContent = ''; ANEMOIA.toast(`PNG ${c.width} × ${c.height} saved`); }, 'image/png'); };
+  img.onerror = () => { status.textContent = 'PNG render failed'; }; img.src = url; };
+
+addEventListener('storage', e => { if (e.key === 'anemoia-type-engine' && P.src === 'engine') render(); });
+addEventListener('focus', () => { if (P.src === 'engine') render(); });
+
+/* boot */
+try { const s = localStorage.getItem('anemoia-wordmark'); if (s) { const o = JSON.parse(s); P = { ...DEFAULTS, ...o.P }; O = o.O || []; lookName = o.lookName || lookName; } } catch (e) {}
+if (P.font === 'custom') P.font = 'michroma';
+[W, H] = P.canvas.split('x').map(Number);
+const hashLook = decodeURIComponent((location.hash.match(/look=([^&]+)/) || [])[1] || '');
+if (LOOKS[hashLook]) { P = { ...DEFAULTS, ...LOOKS[hashLook], text: P.text }; lookName = hashLook; [W, H] = P.canvas.split('x').map(Number); }
+sizeFrame(); syncUI(); last = snap(); ensureFonts();
+</script>
+</body>
+</html>

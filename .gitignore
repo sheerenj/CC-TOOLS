@@ -22,3 +22,4 @@
 
 # Boldly Identity: the live autosave target (rewritten on every edit) — library.js carries the forms
 generators/boldly-identity/library-autosave.json
+dist-anemoia/

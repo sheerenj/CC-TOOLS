@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anemoia · Specimen</title>
+<!-- ANEMOIA · specimen plates (personal practice — sheeren-tools.css + ../anemoia.css)
+     Rule: every element is real data or a real, named model — never decoration.
+       • Neuron      real reconstructions (NeuroMorpho.Org, CC BY 4.0) — true µm, true 3D, computed scale bars
+       • Inset       magnified region of the same cell, own scale bar
+       • Grid cells  idealised grid-cell rate map: sum of three 60° plane waves; modules step ×1.42 (Stensola 2012)
+       • Potential   Hodgkin–Huxley (1952) model, simulated live — not drawn
+       • Raster      the cell's classic firing pattern, the hippocampal memory circuit, or a beat-locked hypothetical
+       • Forgetting  Ebbinghaus (1885) savings data + power-law fit
+     Credits for every reconstruction are generated from its metadata. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<script src="neurons.js"></script>
+<link rel="stylesheet" href="../../shared/sheeren-tools.css"/>
+<link rel="stylesheet" href="../anemoia.css"/>
+<style>
+  @font-face { font-family: 'Share Tech Mono'; src: url('https://cdn.jsdelivr.net/npm/@fontsource/share-tech-mono@5.3.0/files/share-tech-mono-latin-400-normal.woff') format('woff'); }
+  .hty-frame { overflow: hidden; background: transparent; }
+  #art { display: block; width: 100%; height: 100%; }
+  /* group header with its own on/off switch */
+  .hty .group-h .sp { flex: 1; }
+  .hty .group-h .track-sw { transform: scale(.85); transform-origin: right center; }
+  .hty .group.off > :not(.group-h) { opacity: .38; pointer-events: none; transition: opacity .2s; }
+  .hty .sub-h { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .hty .switch .name { cursor: pointer; }
+  .hty .switch { cursor: pointer; }
+  /* specimen facts card */
+  .sp-facts { background: var(--field); border-radius: var(--r-md); padding: 12px 12px 11px; display: flex; flex-direction: column; gap: 9px; }
+  .sp-facts .ttl { font-size: 12.5px; font-weight: 500; letter-spacing: -.01em; line-height: 1.3; }
+  .sp-facts .txt { font-size: 11px; line-height: 1.5; color: var(--ink-2); }
+  .sp-facts dl { display: grid; grid-template-columns: 62px 1fr; gap: 5px 10px; margin: 0; padding-top: 9px; border-top: 1px solid var(--line); }
+  .sp-facts dt { font-family: var(--mono); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); padding-top: 2px; }
+  .sp-facts dd { margin: 0; font-size: 10.5px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+  .hty-rail .tab { padding: 0 9px; }   /* five tabs on one row */
+  .hty[data-asset]:not([data-asset="plate"]) #teleFigWrap { display: none; }
+  /* asset picker */
+  .sp-assets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sp-asset { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 10px 9px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--field); cursor: pointer; text-align: left; font: inherit; color: var(--ink-2); transition: border-color .15s, color .15s; }
+  .sp-asset:hover { border-color: var(--line-2); color: var(--ink); }
+  .sp-asset.on { border-color: var(--ink); color: var(--ink); }
+  .sp-asset svg { width: 18px; height: 18px; }
+  .sp-asset .nm { font-size: 11.5px; font-weight: 500; color: var(--ink); }
+  .sp-asset.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 10px; }
+  .sp-about { background: var(--field); border-radius: var(--r-md); padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sp-about .ttl { font-size: 12.5px; font-weight: 500; }
+  .sp-about p { margin: 0; font-size: 11px; line-height: 1.5; color: var(--ink-2); }
+  .sp-about .row { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 10.5px; line-height: 1.45; }
+  .sp-about .row dt { font-family: var(--mono); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); padding-top: 2px; }
+  .sp-about .row dd { margin: 0; }
+  .hty[data-asset]:not([data-asset="plate"]) .group-h .track-sw { display: none; }
+  .hty[data-asset]:not([data-asset="plate"]) .group.off > :not(.group-h) { opacity: 1; pointer-events: auto; }
+  /* colours 2 × 2 */
+  .sp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  /* layer explanations: closed disclosure */
+  .sp-info { font-size: 10.5px; color: var(--ink-2); line-height: 1.55; }
+  .sp-info summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 500; color: var(--ink-2); user-select: none; transition: color .15s; }
+  .sp-info summary::-webkit-details-marker { display: none; }
+  .sp-info summary:hover { color: var(--ink); }
+  .sp-info summary svg { width: 9px; height: 9px; transition: transform .25s var(--ease); }
+  .sp-info[open] summary svg { transform: rotate(90deg); }
+  .sp-info p { margin: 8px 0 0; }
+  .hty-tele .read b#teleCell { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .sp-err { color: var(--ink); }
+</style>
+</head>
+<body class="hty" data-anemoia="specimen">
+
+  <!-- ═══ STAGE ═══ -->
+  <div class="hty-stage" id="stage">
+    <div class="hty-tele">
+      <div class="read"><span class="lbl">Asset</span><b id="teleAsset">Full plate</b></div>
+      <div class="read"><span class="lbl">Cell</span><b id="teleCell">—</b></div>
+      <div class="read" id="teleFigWrap"><span class="lbl">Figure</span><b id="teleFig">01</b></div>
+      <div class="read"><span class="lbl">Frame</span><b id="teleSize">1080 × 1440</b></div>
+      <div class="read"><span class="lbl">Render</span><b id="status">—</b></div>
+      <div style="display:flex;align-items:center;gap:6px;"><span class="hty-live"></span><span class="lbl">Live</span></div>
+    </div>
+    <div class="hty-canvas">
+      <div class="hty-frame an-board" id="frame"><svg id="art" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    </div>
+  </div>
+
+  <!-- ═══ DOCK ═══ -->
+  <div class="hty-dock">
+    <div class="hty-rail" id="rail">
+      <div class="sp"></div>
+      <div class="hty-zoom">
+        <button class="vbtn" data-zoom="out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+        <b data-zoom-level>100%</b>
+        <button class="vbtn" data-zoom="in" title="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="vbtn" data-zoom="reset" title="Fit (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      </div>
+    </div>
+
+    <div class="hty-panel"><div class="hty-panel-inner" id="panels"></div></div>
+
+    <div class="hty-main">
+      <div class="hty-chip"><div class="nm">Anemoia</div><div class="lbl">Specimen · brand assets</div></div>
+      <div class="hty-tools">
+        <button class="tbtn active" title="Pan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V7a2 2 0 0 0-4 0M14 9V5a2 2 0 0 0-4 0v2M10 9V5a2 2 0 0 0-4 0v9"/><path d="M6 14l-1.5-1.5a2 2 0 0 0-3 3L6 21h8a4 4 0 0 0 4-4v-6a2 2 0 0 0-4 0"/></svg></button>
+      </div>
+      <div class="an-actions">
+        <button class="icon-btn" id="prevCell" title="Previous cell ([)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="icon-btn" id="nextCell" title="Next cell (])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+        <button class="icon-btn" id="pngBtn" title="Export PNG (⇧E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L5 20"/></svg></button>
+        <button class="btn" id="svgBtn" title="Export layered SVG (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>Export SVG</button>
+      </div>
+    </div>
+  </div>
+
+<script src="../../shared/tool-ui.js"></script>
+<script src="../anemoia.js"></script>
+<script>
+'use strict';
+const N = window.NEURONS || [];
+const SCI = { mouse: 'Mus musculus', rat: 'Rattus norvegicus', monkey: 'macaque (Macaca)' };
+const PALETTES = {
+  poster:  ['Anemoia poster',  '#1d1714', '#d9d4cc', '#cfc8bd', '#9fb8c4'],
+  golgi:   ['Golgi (silver on amber)', '#e8dcc2', '#1b140c', '#20160d', '#8a3b12'],
+  nissl:   ['Nissl (cresyl violet)', '#f0eaf2', '#2e1a47', '#5b3a8c', '#a77fd6'],
+  opto:    ['Optogenetic 470 nm', '#05080d', '#dfe9f2', '#7fc4ff', '#1aa3ff'],
+  gfp:     ['GFP 509 nm', '#040805', '#d6f2d8', '#7dff9b', '#22ff5c'],
+  lab:     ['Lab white', '#f4f5f3', '#111111', '#1a1a1a', '#2b5cff'],
+};
+const S = (k, l, d, min, max, st) => ({ k, t: 'r', l, d, min, max, st });
+const SEL = (k, l, d, o) => ({ k, t: 's', l, d, o }), B = (k, l, d) => ({ k, t: 'b', l, d }), C = (k, l, d) => ({ k, t: 'c', l, d }), X = (k, l, d) => ({ k, t: 'x', l, d });
+// layout: tabs → groups → controls. `on` = the group's own Show switch (in its header); PAIR = two scrub fields side by side;
+// seg(…) draws a short select as a segmented control; when(…) hides a control that does nothing in the current mode.
+const PAIR = (l, a, b, ga = 'X', gb = 'Y') => ({ t: 'pair', l, a, b, ga, gb });
+const seg = (s, labels) => ({ ...s, seg: labels }), when = (s, fn) => ({ ...s, when: fn }), num = s => ({ ...s, num: true });
+const PLATE = P => P.asset === 'plate';
+const TABS = [
+  { key: 'asset', label: 'Asset', groups: [
+    { h: 'What are you making?', ic: 'layers', items: [ { ...SEL('asset', 'Asset', 'plate', [['plate', 'Full plate'], ['neuron', 'Neuron'], ['raster', 'Spike raster'], ['ap', 'Action potential'], ['grid', 'Grid-cell pattern'], ['curve', 'Forgetting curve']]), cards: true } ] },
+    { h: 'About this asset', ic: 'info', custom: 'about', items: [] },
+    { h: 'Asset options', ic: 'frame', show: ['neuron', 'raster', 'ap', 'grid', 'curve'], items: [ S('aPad', 'Margin', .08, 0, .3, .005), when(S('aW', 'Width', 1, .1, 1, .005), P => P.asset !== 'grid'), when(S('aH', 'Height', 1, .05, 1, .005), P => !['grid', 'neuron'].includes(P.asset)), B('bgClear', 'Transparent background', false), B('aText', 'Caption & credit on the asset', false) ],
+      foot: 'Single assets are centred and sized to the canvas automatically. The cell drawings are CC BY 4.0, so keep the credit somewhere (the deck, the back of a card): Copy credit puts it on your clipboard.', custom: 'credit' },
+  ] },
+  { key: 'cell', label: 'Cell', groups: [
+    { h: 'Specimen', ic: 'neuron', show: ['plate', 'neuron', 'raster'], items: [ SEL('cell', 'Cell', N[0] ? N[0].key : '', N.map(n => [n.key, n.title])), { k: 'facts', t: 'facts' } ] },
+    { h: 'View', ic: 'orbit', show: ['plate', 'neuron'], items: [ S('yaw', 'Turn (3D)', 0, -180, 180, 1), S('pitch', 'Tilt (3D)', 0, -90, 90, 1), S('nSize', 'Size', .62, .1, 1.2, .005),
+      PAIR('Position', when(S('nX', 'Position x', .34, 0, 1, .005), PLATE), S('nY', 'Position y', .46, 0, 1, .005)) ] },
+    { h: 'Drawing', ic: 'pen', show: ['plate', 'neuron'], items: [ seg(SEL('lineMode', 'Line', 'ink', [['ink', 'Ink (even hairline)'], ['true', 'True diameter']]), ['Even hairline', 'True diameter']),
+      when(S('inkW', 'Ink weight', 1, .2, 4, .05), P => P.lineMode === 'ink'),
+      B('compColor', 'Colour by part', false), when(B('legend', 'Legend', false), P => P.compColor), B('compLabels', 'Label parts', true), B('scalebar', 'Scale bar', true) ] },
+    { h: 'Inset · magnified', ic: 'zoom', show: ['plate'], on: B('iOn', 'Show inset', true), note: 'Inset (magnified)', items: [ S('iT', 'Where on cell', .82, 0, 1, .005), S('iZoom', 'Magnification', 4, 1.5, 16, .1), S('iS', 'Inset size', .3, .1, .6, .005),
+      PAIR('Position', S('iX', 'Inset x', .6, 0, 1, .005), S('iY', 'Inset y', .08, 0, 1, .005)) ] },
+  ] },
+  { key: 'data', label: 'Data', groups: [
+    { h: 'Spike raster', ic: 'raster', show: ['plate', 'raster'], on: B('rOn', 'Show', true), note: 'Spike raster', items: [
+      SEL('rMode', 'Pattern', 'cell', [['cell', 'This cell’s classic pattern'], ['circuit', 'Memory circuit (EC → DG → CA3 → CA1)'], ['beat', 'Beat-locked (hypothetical)']]),
+      S('rN', 'Rows (laps / trials)', 20, 4, 60, 1), S('rTick', 'Spike line width', 1, .2, 6, .05), S('rTickH', 'Spike line height', .7, .2, 1, .01),
+      B('rEven', 'Even line thickness', true), when(B('rBand', 'Mark field / task', true), P => P.rMode !== 'beat'), B('rBare', 'Lines only — no axis or caption', false),
+      when(S('rBars', 'Bars', 2, 1, 8, 1), P => P.rMode === 'beat'), when(S('rRate', 'Rate Hz', 8, 1, 40, .5), P => P.rMode === 'beat'), when(S('rMod', 'Locking', .8, 0, 1, .01), P => P.rMode === 'beat'),
+      PAIR('Position', when(S('rX', 'x', .6, 0, 1, .005), PLATE), S('rY', 'y', .74, 0, 1, .005)), PAIR('Size', when(S('rW', 'Width', .34, .1, .9, .005), PLATE), S('rH', 'Height', .12, .04, .5, .005), 'W', 'H') ] },
+    { h: 'Action potential', ic: 'wave', show: ['plate', 'ap'], on: B('apOn', 'Show', true), note: 'Action potential', items: [
+      seg(SEL('apMode', 'Stimulus', 'step', [['step', 'Current step'], ['beat', 'Pulses on the beat']]), ['Current step', 'On the beat']),
+      S('apI', 'Current µA/cm²', 10, 2, 40, .5), S('apMs', 'Window ms', 60, 20, 1200, 5), S('apLW', 'Line width', 1.2, .3, 8, .05), B('axMatch', 'Axes as thick as the line', false), B('apBare', 'Line only — no axis, stimulus or caption', false),
+      when(S('bpm', 'Tempo BPM', 128, 60, 180, 1), P => P.apMode === 'beat'), when(S('sub', 'Pulses / beat', 4, 1, 8, 1), P => P.apMode === 'beat'),
+      PAIR('Position', when(S('apX', 'x', .06, 0, 1, .005), PLATE), S('apY', 'y', .74, 0, 1, .005)), PAIR('Size', when(S('apW', 'Width', .5, .1, .9, .005), PLATE), S('apH', 'Height', .12, .04, .4, .005), 'W', 'H') ] },
+    { h: 'Grid cells', ic: 'hex', show: ['plate', 'grid'], on: B('gOn', 'Show', true), note: 'Grid cells', items: [
+      seg(SEL('gMode', 'Draw', 'fields', [['fields', 'Firing fields'], ['lattice', '60° lattice'], ['both', 'Both']]), ['Fields', 'Lattice', 'Both']),
+      S('gSpace', 'Spacing', .16, .04, .5, .002), S('gAngle', 'Orientation °', 7.5, 0, 60, .5), S('gMods', 'Modules', 1, 1, 3, 1),
+      S('gField', 'Field size', .22, .05, .45, .005), S('gOp', 'Opacity', .35, 0, 1, .01) ] },
+    { h: 'Forgetting curve', ic: 'curve', show: ['plate', 'curve'], on: B('fOn', 'Show', false), note: 'Forgetting curve', items: [
+      PAIR('Position', when(S('fX', 'x', .6, 0, 1, .005), PLATE), S('fY', 'y', .62, 0, 1, .005)), PAIR('Size', when(S('fW', 'Width', .32, .1, .9, .005), PLATE), S('fH', 'Height', .14, .05, .5, .005), 'W', 'H') ] },
+  ] },
+  { key: 'style', label: 'Style', groups: [
+    { h: 'Palette', ic: 'drop', items: [ SEL('palette', 'Palette', 'poster', Object.entries(PALETTES).map(([k, v]) => [k, v[0]])),
+      { t: 'cols', items: [ C('bg', 'Background', '#1d1714'), C('ink', 'Text', '#d9d4cc'), C('line', 'Cell', '#cfc8bd'), C('accent', 'Accent', '#9fb8c4') ] },
+      S('glow', 'Cell glow', .35, 0, 1, .01), S('bloom', 'Bloom', .2, 0, 1, .01) ] },
+    { h: 'Caption & credits', ic: 'type', show: ['plate'], items: [ B('capOn', 'Figure caption', true), num(S('figNo', 'Figure no.', 1, 1, 99, 1)), B('credits', 'Credits line', true),
+      S('labelSize', 'Label size', 12, 7, 28, .5), B('outline', 'Text as outlines', false) ],
+      foot: 'Text exports as live, editable type (Share Tech Mono) unless outlines are on. PNG export always outlines.' },
+  ] },
+  { key: 'output', label: 'Output', groups: [
+    { h: 'Canvas', ic: 'grid', items: [ SEL('canvas', 'Size', '1080x1440', [['1080x1440', '1080 × 1440 · 3:4'], ['1080x1350', '1080 × 1350 · 4:5'], ['1080x1080', '1080 × 1080 · 1:1'], ['1080x1920', '1080 × 1920 · 9:16'], ['1920x1080', '1920 × 1080 · 16:9'], ['2480x3508', 'A4 · 300 dpi'], ['3000x3000', '3000 × 3000 · cover'], ['1004x650', 'Business card · 85 × 55 mm'], ['3000x600', 'Strip · 5:1'], ['3000x1000', 'Banner · 3:1']]),
+      num(S('seed', 'Seed', 7, 1, 9999, 1)) ], foot: 'The seed drives every simulated signal: same seed, same spikes.' },
+    { h: 'Export', ic: 'export', custom: 'export', items: [ seg(SEL('pngScale', 'PNG scale', '2', [['1', '1×'], ['2', '2×'], ['3', '3×']]), ['1×', '2×', '3×']) ] },
+    { h: 'Keys', ic: 'key', custom: 'keys', items: [] },
+  ] },
+];
+const flat = it => it.t === 'pair' ? [it.a, it.b] : it.t === 'cols' ? it.items : [it];
+const SPECS = TABS.flatMap(t => t.groups.flatMap(g => [...(g.on ? [g.on] : []), ...g.items.flatMap(flat)])).filter(s => s.k !== 'facts'), SPEC = Object.fromEntries(SPECS.map(s => [s.k, s]));
+const DEFAULTS = Object.fromEntries(SPECS.map(s => [s.k, s.d]));
+let P = { ...DEFAULTS };
+try { const s = localStorage.getItem('anemoia-specimen'); if (s) P = { ...DEFAULTS, ...JSON.parse(s) }; } catch (e) {}
+if (!N.find(n => n.key === P.cell) && N[0]) P.cell = N[0].key;
+
+/* ───────── helpers ───────── */
+const f1 = v => Math.round(v * 10) / 10, f2 = v => Math.round(v * 100) / 100;
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const nice = v => { const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m < 1.5 ? 1 : m < 2.2 ? 2 : m < 3.5 ? 2.5 : m < 7.5 ? 5 : 10) * p; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let LF = null, OUTLINE = false;   // label font (metrics + outlines); OUTLINE forces outlines for PNG export
+fetch('https://cdn.jsdelivr.net/npm/@fontsource/share-tech-mono@5.3.0/files/share-tech-mono-latin-400-normal.woff').then(r => r.arrayBuffer()).then(b => { LF = opentype.parse(b); render(); }).catch(() => render());
+function T(str, x, y, size, col, align = 'start', track = 60) {
+  if (!str) return '';
+  if (!LF || !(P.outline || OUTLINE)) {                                  // live, editable text; positioned from the font's own metrics
+    const sx = !LF ? x : align === 'end' ? x - tw(str, size, track) : align === 'middle' ? x - tw(str, size, track) / 2 : x;
+    return `<text x="${f1(sx)}" y="${f1(y)}" font-size="${f1(size)}" fill="${col}" font-family="'Share Tech Mono', ui-monospace, Menlo, monospace"${LF ? '' : ` text-anchor="${align}"`} letter-spacing="${f2(track / 1000 * size)}" xml:space="preserve">${esc(str)}</text>`; }
+  const g = LF.stringToGlyphs(str), k = size / LF.unitsPerEm, tr = track / 1000 * size;
+  let w = 0; g.forEach((x, i) => w += x.advanceWidth * k + (i < g.length - 1 ? tr : 0));
+  let cx = align === 'end' ? x - w : align === 'middle' ? x - w / 2 : x, d = '';
+  g.forEach(x => { d += x.getPath(cx, y, size).toPathData(1); cx += x.advanceWidth * k + tr; });
+  return `<path d="${d}" fill="${col}"/>`;
+}
+const tw = (str, size, track = 60) => LF ? LF.stringToGlyphs(str).reduce((w, g) => w + g.advanceWidth * size / LF.unitsPerEm, 0) + Math.max(0, str.length - 1) * track / 1000 * size : str.length * size * .6;
+const LG = (name, inner) => inner ? `<g id="${name}" inkscape:label="${name}" inkscape:groupmode="layer">${inner}</g>` : '';
+
+/* ───────── neuron geometry (true µm, true 3D) ───────── */
+const TYPES = { 1: 'soma', 2: 'axon', 3: 'basal dendrite', 4: 'apical dendrite' };
+function project(n) {
+  const pts = n.pts, so = pts.find(p => p[0] === 1) || pts[0];
+  const cy = Math.cos(P.yaw * Math.PI / 180), sy = Math.sin(P.yaw * Math.PI / 180), cp = Math.cos(P.pitch * Math.PI / 180), sp = Math.sin(P.pitch * Math.PI / 180);
+  return pts.map(p => { const x = p[1] - so[1], y = p[2] - so[2], z = p[3] - so[3];
+    const x1 = x * cy + z * sy, z1 = -x * sy + z * cy, y2 = y * cp - z1 * sp;
+    return [x1, -y2, p[4], p[0], p[5]]; });          // screen x, screen y (µm, y down), radius, type, parent
+}
+function drawCell(Q, s, ox, oy, opt = {}) {
+  // Q: projected points, s: px per µm, (ox, oy): where the soma lands
+  const byKey = {}; let soma = '';
+  // SWC "three-point soma" convention: centre + two points one radius above/below = ONE sphere, not three
+  const somaIdx = Q.map((p, i) => p[3] === 1 ? i : -1).filter(i => i >= 0);
+  const threePt = somaIdx.length === 3 && Math.abs(Q[somaIdx[1]][2] - Q[somaIdx[0]][2]) < 1e-3 && Math.abs(Q[somaIdx[2]][2] - Q[somaIdx[0]][2]) < 1e-3;
+  const col = t => P.compColor ? (t === 2 ? P.accent : t === 4 ? P.line : t === 3 ? mix(P.line, P.bg, .25) : P.line) : P.line;
+  Q.forEach((p, i) => {
+    if (p[3] === 1 && !(threePt && i !== somaIdx[0])) { soma += `<circle cx="${f1(ox + p[0] * s)}" cy="${f1(oy + p[1] * s)}" r="${f2(Math.max(.6, p[2] * s))}"/>`; }
+    const par = Q[p[4]]; if (!par) return;
+    const somaSeg = p[3] === 1 && par[3] === 1; if (somaSeg && threePt) return;   // multi-point somas are traced cylinders: keep their true width
+    const w = P.lineMode === 'true' || somaSeg ? Math.max(.35, (p[2] + par[2]) * s) : P.inkW * (opt.u || 1);
+    const key = p[3] + '|' + (P.lineMode === 'true' || somaSeg ? Math.round(Math.log2(w) * 6) : 0) + (somaSeg ? 's' : '');
+    (byKey[key] = byKey[key] || { t: p[3], w, d: '' }).d += `M${f1(ox + par[0] * s)} ${f1(oy + par[1] * s)}L${f1(ox + p[0] * s)} ${f1(oy + p[1] * s)}`;
+  });
+  const groups = {};
+  Object.values(byKey).forEach(g => { const name = TYPES[g.t] || 'neurite';
+    groups[name] = (groups[name] || '') + `<path d="${g.d}" stroke="${col(g.t)}" stroke-width="${f2(P.lineMode === 'true' || g.t === 1 ? Math.pow(2, Math.round(Math.log2(g.w) * 6) / 6) : g.w)}" fill="none" stroke-linecap="round"/>`; });
+  let out = Object.entries(groups).map(([k, v]) => LG((opt.prefix || '') + k.replace(' ', '-'), v)).join('');
+  out += LG((opt.prefix || '') + 'soma', soma && `<g fill="${col(1)}">${soma}</g>`);
+  return out;
+}
+function mix(a, b, t) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), Bc = p(b);
+  return '#' + A.map((v, i) => Math.round(v + (Bc[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+
+/* ───────── Hodgkin–Huxley 1952 (squid giant axon, modern sign convention, rest ≈ −65 mV) ───────── */
+let hhCache = { key: '', v: null };
+function hh() {
+  const key = [P.apMode, P.apI, P.apMs, P.bpm, P.sub].join('|'); if (hhCache.key === key) return hhCache.v;
+  const dt = .01, n = Math.round(P.apMs / dt); let V = -65, m = .0529, h = .5961, nn = .3177; const out = new Float32Array(n), I = new Float32Array(n);
+  const period = 60000 / P.bpm / P.sub;
+  for (let i = 0; i < n; i++) {
+    const t = i * dt;
+    const Ie = P.apMode === 'step' ? (t >= 5 ? P.apI : 0) : ((t % period) < 1 ? P.apI * 2 : 0);
+    const am = .1 * (V + 40) / (1 - Math.exp(-(V + 40) / 10)), bm = 4 * Math.exp(-(V + 65) / 18);
+    const ah = .07 * Math.exp(-(V + 65) / 20), bh = 1 / (1 + Math.exp(-(V + 35) / 10));
+    const an = .01 * (V + 55) / (1 - Math.exp(-(V + 55) / 10)), bn = .125 * Math.exp(-(V + 65) / 80);
+    m += dt * (am * (1 - m) - bm * m); h += dt * (ah * (1 - h) - bh * h); nn += dt * (an * (1 - nn) - bn * nn);
+    const INa = 120 * m * m * m * h * (V - 50), IK = 36 * nn * nn * nn * nn * (V + 77), IL = .3 * (V + 54.387);
+    V += dt * (Ie - INa - IK - IL); out[i] = V; I[i] = Ie;
+  }
+  return (hhCache = { key, v: { V: out, I, dt } }).v;
+}
+
+/* ───────── per-cell raster profiles ─────────
+   Each one recreates the classic experiment for that cell type as a SIMULATION (inhomogeneous Poisson,
+   thinned at 1 ms) using typical published numbers. Captions always say "simulated" and cite the source. */
+const gauss = (x, c, s) => Math.exp(-((x - c) * (x - c)) / (2 * s * s));
+function poisson(R, T, rateAt, extra) {                // T seconds, rateAt(t) in Hz → spike times
+  const out = []; let dead = 0;
+  for (let t = 0; t < T; t += .001) { if (t < dead) continue; if (R() < rateAt(t) * .001) { out.push(t); dead = t + .002; if (extra) dead = Math.max(dead, extra(t, out) || 0); } }
+  return out;
+}
+function lapRaster(R, field, opts = {}) {             // a 2 m linear track run at ~50 cm/s, 8 Hz theta
+  const L = 200, v = 50 + (R() - .5) * 10, T = L / v, gain = Math.exp((R() - .5) * .7), shift = (R() - .5) * 6;
+  if (opts.pActive !== undefined && R() > opts.pActive) return [];
+  const spikes = poisson(R, T, t => { const x = t * v; const f = field(x - shift);
+    const th = opts.theta ? 1 + opts.theta * Math.cos(2 * Math.PI * 8 * t + (opts.prec ? opts.prec(x - shift) : 0)) : 1;
+    return Math.max(0, (opts.base || 0) + gain * f * th); });
+  const out = [];
+  spikes.forEach(t => { out.push([t * v, false]);
+    if (opts.burst && R() < .7) { const k = 2 + Math.floor(R() * 4); for (let i = 1; i <= k; i++) out.push([(t + i * .004) * v, false]); } });
+  return out;
+}
+const TRACK = { X: 200, xLabel: 'position on a 2 m track (cm)', rowLabel: 'laps', ticks: [0, 50, 100, 150, 200] };
+const RASTER = {
+  ca1_pyramidal: { ...TRACK, bands: [[95, 145, 'place field']],
+    gen: R => lapRaster(R, x => 15 * gauss(x, 120, 11), { base: .15, theta: .8, prec: x => -Math.PI * (x - 120) / 25 }),
+    cap: 'CA1 place cell · simulated · field ≈ 35 cm, peak ≈ 15 Hz, 8 Hz theta, phase precession (O’Keefe & Dostrovsky 1971; O’Keefe & Recce 1993)' },
+  mec_stellate: { ...TRACK, bands: [10, 60, 110, 160].map(c => [c - 8, c + 8, '']),
+    gen: R => lapRaster(R, x => [10, 60, 110, 160].reduce((a, c) => a + 10 * gauss(x, c, 6.5), 0), { base: .3, theta: .6 }),
+    cap: 'Grid cell on a linear track · simulated · fields every ≈ 50 cm (Hafting et al. 2005; Domnisoru, Kinkhabwala & Tank 2013)' },
+  dg_granule: { ...TRACK, bands: [[58, 82, 'field']],
+    gen: R => lapRaster(R, x => 6 * gauss(x, 70, 7), { base: .02, pActive: .55 }),
+    cap: 'Dentate granule cell · simulated · very sparse: silent on many laps, one small field (Jung & McNaughton 1993; Leutgeb et al. 2007)' },
+  ca3_pyramidal: { ...TRACK, bands: [[128, 172, 'place field']],
+    gen: R => lapRaster(R, x => 5 * gauss(x, 150, 12), { base: .1, theta: .5, burst: true }),
+    cap: 'CA3 pyramidal cell · simulated · place field fired as complex-spike bursts (Ranck 1973)' },
+  pfc_pyramidal: { X: 4, xLabel: 'time in trial (s)', rowLabel: 'trials', ticks: [0, 1, 2, 3, 4],
+    bands: [[.5, 1, 'cue'], [1, 3.5, 'delay — holding it in mind'], [3.5, 4, 'response']],
+    gen: R => { const g = Math.exp((R() - .5) * .6); return poisson(R, 4, t => g * (t < .5 ? 3 : t < 1 ? 12 : t < 3.5 ? 18 : 6)).map(t => [t, false]); },
+    cap: 'Prefrontal neuron, oculomotor delayed-response task · simulated · persistent firing through the delay (Funahashi, Bruce & Goldman-Rakic 1989)' },
+  basket: { X: 1, xLabel: 'time (s)', rowLabel: 'trials', ticks: [0, .25, .5, .75, 1],
+    gen: R => { const ph = R() * 6.283; return poisson(R, 1, t => 12 * (1 + .7 * Math.cos(2 * Math.PI * 8 * t + ph))).map(t => [t, false]); },
+    cap: 'Basket interneuron · simulated · firing paced by 8 Hz theta; rates and theta phase differ between basket-cell subtypes (Klausberger et al. 2005)' },
+  purkinje: { X: 1, xLabel: 'time (s) · accent = complex spikes', rowLabel: 'trials', ticks: [0, .25, .5, .75, 1],
+    gen: R => { const cs = poisson(R, 1, () => 1); let k = 0;
+      const ss = poisson(R, 1, () => 100, t => t + .008)   // 8 ms refractoriness → regular ≈ 55 Hz train
+        .filter(t => !cs.some(c => t > c && t < c + .015));   // pause after each complex spike
+      return [...ss.map(t => [t, false]), ...cs.map(t => [t, true])]; },
+    cap: 'Purkinje cell · simulated · simple spikes ≈ 60 Hz, complex spikes ≈ 1 Hz, each followed by a pause (Thach 1968)' },
+};
+
+/* ───────── Ebbinghaus 1885, savings in relearning (his own data, nonsense syllables) ───────── */
+const EBB = [[1 / 3, 58.2], [1, 44.2], [8.8, 35.8], [24, 33.7], [48, 27.8], [144, 25.4], [744, 21.1]];   // [hours, savings %]
+const EBBFIT = (() => { const L = EBB.map(([t, v]) => [Math.log(t), Math.log(v)]), n = L.length, mx = L.reduce((a, p) => a + p[0], 0) / n, my = L.reduce((a, p) => a + p[1], 0) / n;
+  const b = L.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / L.reduce((a, p) => a + (p[0] - mx) ** 2, 0); return { a: Math.exp(my - b * mx), b }; })();
+
+/* ───────── render ───────── */
+const $ = s => document.querySelector(s), art = $('#art');
+let W = 1080, H = 1440, raf = 0;
+/* ───────── assets: one element alone, centred and sized to the canvas ───────── */
+const ASSETS = {
+  plate:  { name: 'Full plate', ic: 'plate', what: 'A complete scientific figure: a real neuron with its signals, maps and caption, laid out like a page in a journal.', use: 'Posters, hero visuals, the pitch deck.', real: 'Real cell tracing; signals are labelled simulations.', sizes: ['1080x1440', '2480x3508'] },
+  neuron: { name: 'Neuron', ic: 'neuron', what: 'One real nerve cell, traced under a microscope by a research lab and drawn at its true proportions. The scale bar is in real micrometres.', use: 'Hero image, merch print, one cell per event.', real: 'Real reconstruction from NeuroMorpho.Org.', sizes: ['3000x3000', '1080x1350'] },
+  raster: { name: 'Spike raster', ic: 'raster', what: 'Each tick is one electrical pulse (a spike) from the cell; each row is one run or trial. The pattern belongs to the cell you pick, or to the memory circuit.', use: 'Business cards, footers, dividers, LED-style strips.', real: 'Simulated from published recordings of that cell type.', sizes: ['1004x650', '3000x600'] },
+  ap:     { name: 'Action potential', ic: 'wave', what: 'The voltage of a nerve cell over a few milliseconds while it fires. Every peak is one spike. Computed live from the Hodgkin–Huxley equations.', use: 'Podcast covers, waveform details, tickets.', real: 'The classic 1952 model, computed live.', sizes: ['3000x3000', '3000x1000'] },
+  grid:   { name: 'Grid-cell pattern', ic: 'hex', what: 'The hexagonal firing map of grid cells: the brain’s own coordinate system for where you are (Nobel Prize 2014).', use: 'Backgrounds, packaging, textures, wallpaper.', real: 'Standard model with measured module spacing.', sizes: ['1080x1920', '3000x3000'] },
+  curve:  { name: 'Forgetting curve', ic: 'curve', what: 'How memory fades over time: Ebbinghaus’s own measurements from 1885, with a fitted curve.', use: 'Editorial pages, infographics, the concept slide.', real: 'Real historical data points.', sizes: ['1920x1080', '1080x1080'] },
+};
+function assetP(P) {
+  const a = P.asset || 'plate'; if (a === 'plate') return P;
+  // the asset sits in a box: canvas minus margin, scaled by Width/Height, centred
+  const m = P.aPad, bw = (1 - 2 * m) * (P.aW ?? 1), bh = (1 - 2 * m) * (P.aH ?? 1), bx = (1 - bw) / 2, by = (1 - bh) / 2, cap = P.aText ? .06 : 0, q = { ...P, iOn: false, gOn: false, apOn: false, rOn: false, fOn: false, _noCell: true, legend: false, capOn: P.aText, credits: P.aText && a === 'neuron' };
+  if (a === 'neuron') Object.assign(q, { _noCell: false, nX: .5, nY: .5 - (P.aText ? .03 : 0), nSize: Math.max(.1, bw - (P.aText ? .08 : 0)) });
+  if (a === 'raster') { const top = P.rBare ? 0 : .06, bot = P.rBare ? 0 : .1; Object.assign(q, { rOn: true, rX: bx, rW: bw, rY: by + top, rH: Math.max(.02, bh - top - bot - cap) }); }
+  if (a === 'ap') Object.assign(q, P.apBare ? { apOn: true, apX: bx, apW: bw, apY: by, apH: bh } : { apOn: true, apX: bx + .04, apW: Math.max(.05, bw - .06), apY: by + .06, apH: Math.max(.02, bh - .18 - cap) });
+  if (a === 'grid') Object.assign(q, { gOn: true });
+  if (a === 'curve') Object.assign(q, { fOn: true, fX: bx + .05, fW: Math.max(.05, bw - .08), fY: by + .04, fH: Math.max(.03, bh - .16 - cap) });
+  return q;
+}
+function creditText() { const n = N.find(x => x.key === P.cell), a = P.asset;
+  const cell = n ? `${n.title}. Morphology: ${n.citation || 'see NeuroMorpho.Org ' + n.nmo}. Via NeuroMorpho.Org (RRID:SCR_002145), ${n.nmo}; Tecuatl, Ljungquist & Ascoli (2024). CC BY 4.0.` : '';
+  if (a === 'grid') return 'Grid-cell pattern: model after Solstad et al. (2006); module spacing ×1.42 (Stensola et al., 2012); 7.5° orientation (Stensola et al., 2015).';
+  if (a === 'curve') return 'Forgetting curve: H. Ebbinghaus, Über das Gedächtnis (1885), savings data with a power-law fit.';
+  if (a === 'ap') return 'Action potential: simulated with the Hodgkin–Huxley model (Hodgkin & Huxley, 1952).';
+  if (a === 'raster') { const pr = P.rMode === 'beat' ? 'Beat-locked raster: hypothetical Poisson neurons.' : P.rMode === 'circuit' ? 'Spike raster: simulated hippocampal memory circuit (Hafting et al. 2005; Leutgeb et al. 2007; Ranck 1973; O’Keefe & Dostrovsky 1971).' : `Spike raster: simulated from published firing statistics for this cell type. ${(RASTER[P.cell] || {}).cap || ''}`; return pr; }
+  return cell; }
+function build() { const keep = P; P = assetP(keep); try { return buildPlate(); } finally { P = keep; } }
+function buildPlate() {
+  [W, H] = P.canvas.split('x').map(Number);
+  const u = Math.min(W, H) / 1080, ls = P.labelSize * u, m = Math.min(W, H) * .05;
+  const n = N.find(x => x.key === P.cell); const defs = [], L = {};
+  // background
+  L.background = P.bg && !(P.bgClear && P.asset !== 'plate') ? `<rect width="${W}" height="${H}" fill="${P.bg}"/>` : '';
+
+  /* grid cells: sum of three plane waves 60° apart; modules ×1.42 */
+  if (P.gOn) {
+    let g = '';
+    for (let mi = 0; mi < P.gMods; mi++) {
+      const lam = P.gSpace * Math.min(W, H) * Math.pow(1.42, mi), th = (P.gAngle + mi * 4) * Math.PI / 180, op = P.gOp * (1 - mi * .28);
+      const a1 = [lam * Math.cos(th), lam * Math.sin(th)], a2 = [lam * Math.cos(th + Math.PI / 3), lam * Math.sin(th + Math.PI / 3)];
+      const R = Math.ceil(Math.hypot(W, H) / lam) + 2, cx = W / 2, cy = H / 2, pts = [];
+      for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const x = cx + i * a1[0] + j * a2[0], y = cy + i * a1[1] + j * a2[1];
+        if (x > -lam && y > -lam && x < W + lam && y < H + lam) pts.push([x, y]); }
+      if (P.gMode !== 'lattice') {
+        defs.push(`<radialGradient id="gf${mi}"><stop offset="0" stop-color="${P.accent}" stop-opacity="${f2(op)}"/><stop offset=".55" stop-color="${P.accent}" stop-opacity="${f2(op * .45)}"/><stop offset="1" stop-color="${P.accent}" stop-opacity="0"/></radialGradient>`);
+        g += LG(`grid-module-${mi + 1}-fields`, pts.map(([x, y]) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(lam * P.gField * 1.6)}" fill="url(#gf${mi})"/>`).join(''));
+      }
+      if (P.gMode !== 'fields') {
+        let d = ''; [0, 1, 2].forEach(k => { const a = th + k * Math.PI / 3, nx = -Math.sin(a), ny = Math.cos(a), step = lam * Math.sqrt(3) / 2, D = Math.hypot(W, H);
+          for (let q = -Math.ceil(D / step); q <= Math.ceil(D / step); q++) { const px = cx + nx * q * step, py = cy + ny * q * step;
+            d += `M${f1(px - Math.cos(a) * D)} ${f1(py - Math.sin(a) * D)}L${f1(px + Math.cos(a) * D)} ${f1(py + Math.sin(a) * D)}`; } });
+        g += LG(`grid-module-${mi + 1}-lattice`, `<path d="${d}" stroke="${P.accent}" stroke-width="${f2(.7 * u)}" opacity="${f2(op * .9)}" fill="none"/>`);
+      }
+    }
+    L['grid-cells'] = g;
+  }
+
+  /* neuron */
+  let cellBox = null;
+  if (n && !P._noCell) {
+    const Q = project(n); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    Q.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    const s = P.nSize * Math.min(W, H) / Math.max(x1 - x0, y1 - y0);                  // px per µm
+    const ox = P.nX * W - (x0 + x1) / 2 * s, oy = P.nY * H - (y0 + y1) / 2 * s;
+    cellBox = { x0: ox + x0 * s, y0: oy + y0 * s, x1: ox + x1 * s, y1: oy + y1 * s, s };
+    const cell = drawCell(Q, s, ox, oy, { u });
+    if (P.glow > 0) { defs.push(`<filter id="cglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${f1(8 * u)}"/></filter>`);
+      L['cell-glow'] = `<g filter="url(#cglow)" opacity="${P.glow}">${cell.replaceAll(` id="`, ` id="glow-`).replaceAll('inkscape:label="', 'inkscape:label="glow ').replaceAll(`"${P.line}"`, `"${P.accent}"`).replaceAll(`"${P.accent}"`, `"${P.accent}"`)}</g>`; }
+    L.cell = cell;
+
+    // scale bar (computed from the data)
+    const umW = (x1 - x0), barUm = nice(umW * .18), barPx = barUm * s;
+    if (P.scalebar) { const bx = cellBox.x0, by = Math.min(H - m * 2.2, cellBox.y1 + 26 * u);
+      L['scale-bar'] = `<path d="M${f1(bx)} ${f1(by)}h${f1(barPx)}" stroke="${P.ink}" stroke-width="${f2(2 * u)}"/>` + T(`${barUm} µm`, bx, by - 8 * u, ls * .9, P.ink); }
+
+    // compartment labels: each points at a real point of that type
+    if (P.compLabels) {
+      const R = rng(P.seed), present = [...new Set(Q.map(p => p[3]))].filter(t => TYPES[t]); let lab = '';
+      present.forEach((t, k) => {
+        const cand = Q.filter(p => p[3] === t); if (!cand.length) return;
+        let p;
+        if (t === 1) p = cand[0];
+        else { const sorted = cand.map(q => [q, Math.hypot(q[0], q[1])]).sort((a, b) => a[1] - b[1]); p = sorted[Math.floor(sorted.length * (.55 + R() * .3))][0]; }
+        const px = ox + p[0] * s, py = oy + p[1] * s, side = px < cellBox.x0 + (cellBox.x1 - cellBox.x0) / 2 ? -1 : 1;
+        const ex = side < 0 ? cellBox.x0 - 30 * u : cellBox.x1 + 30 * u, ey = py + (k % 2 ? 1 : -1) * 6 * u;
+        const tx = Math.max(m, Math.min(W - m, ex + side * 6 * u));
+        lab += `<path d="M${f1(px)} ${f1(py)}L${f1(ex)} ${f1(ey)}" stroke="${P.ink}" stroke-width="${f2(.7 * u)}" fill="none"/><circle cx="${f1(px)}" cy="${f1(py)}" r="${f1(2.6 * u)}" fill="none" stroke="${P.ink}" stroke-width="${f2(.8 * u)}"/>`;
+        lab += T(TYPES[t], side < 0 ? Math.max(m + tw(TYPES[t], ls), tx) : Math.min(W - m - tw(TYPES[t], ls), tx), ey + ls * .33, ls, P.ink, side < 0 ? 'end' : 'start');
+      });
+      L['part-labels'] = lab;
+    }
+    if (P.legend && P.compColor) {
+      const present = [...new Set(Q.map(p => p[3]))].filter(t => TYPES[t]); let lg = '', y = cellBox.y0;
+      present.forEach(t => { const c = t === 2 ? P.accent : t === 3 ? mix(P.line, P.bg, .25) : P.line;
+        lg += `<path d="M${f1(m)} ${f1(y)}h${f1(18 * u)}" stroke="${c}" stroke-width="${f2(2 * u)}"/>` + T(TYPES[t], m + 26 * u, y + ls * .33, ls * .85, P.ink); y += ls * 1.6; });
+      L.legend = lg;
+    }
+
+    // inset: the same cell, magnified around a real point on it
+    if (P.iOn) {
+      const nonSoma = Q.filter(p => p[3] !== 1).map(p => [p, Math.hypot(p[0], p[1])]).sort((a, b) => a[1] - b[1]);
+      const tgt = nonSoma.length ? nonSoma[Math.min(nonSoma.length - 1, Math.floor(P.iT * (nonSoma.length - 1)))][0] : Q[0];
+      const size = P.iS * Math.min(W, H), bx = P.iX * W, by = P.iY * H, s2 = s * P.iZoom;
+      const half = size / 2 / P.iZoom, tx = ox + tgt[0] * s, ty = oy + tgt[1] * s;
+      defs.push(`<clipPath id="insetClip"><rect x="${f1(bx)}" y="${f1(by)}" width="${f1(size)}" height="${f1(size)}"/></clipPath>`);
+      const ox2 = bx + size / 2 - tgt[0] * s2, oy2 = by + size / 2 - tgt[1] * s2;
+      const barUm2 = nice((size / s2) * .25);
+      // connector: from the small square to the inset
+      const sq = [tx - half, ty - half, tx + half, ty + half];
+      const cA = bx > tx ? [sq[2], sq[1]] : [sq[0], sq[1]], cB = bx > tx ? [sq[2], sq[3]] : [sq[0], sq[3]];
+      const iA = bx > tx ? [bx, by] : [bx + size, by], iB = bx > tx ? [bx, by + size] : [bx + size, by + size];
+      L.inset = `<rect x="${f1(sq[0])}" y="${f1(sq[1])}" width="${f1(half * 2)}" height="${f1(half * 2)}" fill="none" stroke="${P.ink}" stroke-width="${f2(.8 * u)}"/>`
+        + `<path d="M${f1(cA[0])} ${f1(cA[1])}L${f1(iA[0])} ${f1(iA[1])}M${f1(cB[0])} ${f1(cB[1])}L${f1(iB[0])} ${f1(iB[1])}" stroke="${P.ink}" stroke-width="${f2(.6 * u)}" stroke-dasharray="${f1(2 * u)} ${f1(3 * u)}" fill="none"/>`
+        + `<rect x="${f1(bx)}" y="${f1(by)}" width="${f1(size)}" height="${f1(size)}" fill="${P.bg}"/>`
+        + `<g clip-path="url(#insetClip)">${drawCell(Q, s2, ox2, oy2, { u, prefix: 'inset-' })}</g>`
+        + `<rect x="${f1(bx)}" y="${f1(by)}" width="${f1(size)}" height="${f1(size)}" fill="none" stroke="${P.ink}" stroke-width="${f2(.9 * u)}"/>`
+        + `<path d="M${f1(bx + 10 * u)} ${f1(by + size - 12 * u)}h${f1(barUm2 * s2)}" stroke="${P.ink}" stroke-width="${f2(2 * u)}"/>`
+        + T(`${barUm2} µm`, bx + 10 * u, by + size - 20 * u, ls * .85, P.ink) + T(`×${f1(P.iZoom)}`, bx + size - 8 * u, by + ls + 4 * u, ls * .85, P.ink, 'end');
+    }
+  }
+
+  /* action potential (simulated) */
+  if (P.apOn) {
+    const { V, I, dt } = hh(), bx = P.apX * W, by = P.apY * H, bw = P.apW * W, bh = P.apH * H, vmin = -90, vmax = 60;
+    const Y = v => by + bh - (v - vmin) / (vmax - vmin) * bh, cols = Math.max(2, Math.round(bw)), per = V.length / cols;
+    let d = '';                       // min/max envelope per pixel column — keeps every spike
+    for (let c = 0; c < cols; c++) { let lo = Infinity, hi = -Infinity; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { lo = Math.min(lo, V[i]); hi = Math.max(hi, V[i]); }
+      if (!isFinite(lo)) continue; const x = f1(bx + c * bw / cols); d += (c ? 'L' : 'M') + x + ' ' + f1(Y(hi)) + 'L' + x + ' ' + f1(Y(lo)); }
+    let stim = ''; for (let c = 0; c < cols; c++) { const i = Math.floor(c * per); stim += (c ? 'L' : 'M') + f1(bx + c * bw / cols) + ' ' + f1(by + bh + 14 * u - (I[i] > 0 ? 6 * u : 0)); }
+    const axW = P.axMatch ? P.apLW * u : .7 * u;
+    let ax = `<path d="M${f1(bx - 8 * u)} ${f1(by)}V${f1(by + bh)}" stroke="${P.ink}" stroke-width="${f2(axW)}"/>`;
+    [-80, -40, 0, 40].forEach(v => { ax += `<path d="M${f1(bx - 12 * u)} ${f1(Y(v))}h${f1(4 * u)}" stroke="${P.ink}" stroke-width="${f2(axW)}"/>` + T(`${v > 0 ? '+' : ''}${v}`, bx - 16 * u, Y(v) + ls * .3, ls * .75, P.ink, 'end'); });
+    const tick = nice(P.apMs / 4); for (let t = 0; t <= P.apMs + 1e-6; t += tick) { const x = bx + t / P.apMs * bw; ax += `<path d="M${f1(x)} ${f1(by + bh + 22 * u)}v${f1(4 * u)}" stroke="${P.ink}" stroke-width="${f2(axW)}"/>` + T(`${f1(t)}`, x, by + bh + 26 * u + ls * .9, ls * .75, P.ink, 'middle'); }
+    ax += T('mV', bx - 16 * u, by - 6 * u, ls * .75, P.ink, 'end') + T('ms', bx + bw + 8 * u, by + bh + 26 * u + ls * .9, ls * .75, P.ink);
+    const cap = P.apMode === 'step' ? `Hodgkin–Huxley (1952) model · ${P.apI} µA/cm² step` : `Hodgkin–Huxley (1952) model · pulses at ${P.bpm} BPM × ${P.sub} = ${f2(P.bpm * P.sub / 60)} Hz`;
+    L['action-potential'] = `<path d="${d}" stroke="${P.line}" stroke-width="${f2(P.apLW * u)}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>` + (P.apBare ? '' : `<path d="${stim}" stroke="${P.ink}" stroke-width="${f2(axW)}" fill="none" opacity=".7"/>` + ax + T(cap, bx, by - 8 * u, ls * .85, P.ink));
+  }
+
+  /* spike raster — by default the classic firing pattern of the cell on the plate (simulated from published statistics) */
+  if (P.rOn) {
+    const R = rng(P.seed * 31 + 3), bx = P.rX * W, by = P.rY * H, bw = P.rW * W, bh = P.rH * H;
+    const prof = P.rMode === 'beat' || !n ? null : RASTER[n.key];
+    let d = '', dB = '', bands = '', axis = '', cap = '';
+    const gap = P.rTick * u * 2.2;                                         // ticks closer than this would fuse into one fat line
+    if (P.rMode === 'circuit') {
+      // the hippocampal memory loop, every stage on the same 2 m track: entorhinal grid cell → dentate granule → CA3 → CA1 place cell
+      const ST = [['EC', 'mec_stellate'], ['DG', 'dg_granule'], ['CA3', 'ca3_pyramidal'], ['CA1', 'ca1_pyramidal']];
+      const rows = Math.max(4, P.rN), rowH = bh / rows, X = x => bx + x / TRACK.X * bw;
+      for (let r = 0; r < rows; r++) {
+        const si = Math.floor(r * 4 / rows), pr = RASTER[ST[si][1]], y0 = by + r * rowH + rowH * (1 - P.rTickH) / 2;
+        let last = -1e9; pr.gen(R, r).map(([x]) => x).filter(x => x >= 0 && x <= TRACK.X).sort((a, b) => a - b).forEach(x => {
+          const px = X(x); if (P.rEven && px - last < gap) return; last = px; d += `M${f1(px)} ${f1(y0)}v${f1(rowH * P.rTickH)}`; });
+        if (!r || Math.floor((r - 1) * 4 / rows) !== si) {                  // first row of this stage
+          let e = r; while (e + 1 < rows && Math.floor((e + 1) * 4 / rows) === si) e++;
+          const y1 = by + (e + 1) * rowH;
+          axis += T(ST[si][0], bx - 6 * u, (by + r * rowH + y1) / 2 + ls * .25, ls * .7, P.ink, 'end');
+          if (P.rBand) pr.bands.forEach(([a, b]) => bands += `<rect x="${f1(X(a))}" y="${f1(by + r * rowH)}" width="${f1(X(b) - X(a))}" height="${f1(y1 - by - r * rowH)}" fill="${P.accent}" opacity=".13"/>`);
+        }
+      }
+      TRACK.ticks.forEach(v => { const x = X(v); axis += `<path d="M${f1(x)} ${f1(by + bh + 2 * u)}v${f1(4 * u)}" stroke="${P.ink}" stroke-width="${f2(P.axMatch ? P.rTick * u : .7 * u)}"/>` + T(String(v), x, by + bh + 6 * u + ls * .8, ls * .7, P.ink, 'middle'); });
+      axis += T(TRACK.xLabel + ' · one lap per row', bx + bw, by + bh + ls * 3.2, ls * .7, P.ink, 'end');
+      cap = 'Hippocampal memory circuit · simulated · same run, four stages: entorhinal grid cell > dentate granule > CA3 > CA1 place cell (Hafting et al. 2005; Leutgeb et al. 2007; Ranck 1973; O’Keefe & Dostrovsky 1971)';
+    } else if (prof) {
+      const rows = P.rN, rowH = bh / rows, dt = .001, X = x => bx + x / prof.X * bw;
+      for (let r = 0; r < rows; r++) {
+        const sp = prof.gen(R, r).sort((a, b) => a[0] - b[0]); let last = -1e9;   // [[x-in-axis-units, isSpecial], …]
+        sp.forEach(([x, special]) => { if (x < 0 || x > prof.X) return;
+          if (P.rEven && !special) { if (X(x) - last < gap) return; last = X(x); }
+          const y0 = by + r * rowH + rowH * (special ? 0 : (1 - P.rTickH) / 2), hgt = rowH * (special ? 1 : P.rTickH);
+          (special ? (dB += `M${f1(X(x))} ${f1(y0)}v${f1(hgt)}`) : (d += `M${f1(X(x))} ${f1(y0)}v${f1(hgt)}`)); });
+      }
+      if (P.rBand && prof.bands) prof.bands.forEach(([a, b, label]) => {
+        bands += `<rect x="${f1(X(a))}" y="${f1(by)}" width="${f1(X(b) - X(a))}" height="${f1(bh)}" fill="${P.accent}" opacity=".13"/>` + T(label, (X(a) + X(b)) / 2, by + bh + ls * 2.1, ls * .7, P.ink, 'middle'); });
+      prof.ticks.forEach(v => { const x = X(v); axis += `<path d="M${f1(x)} ${f1(by + bh + 2 * u)}v${f1(4 * u)}" stroke="${P.ink}" stroke-width="${f2(P.axMatch ? P.rTick * u : .7 * u)}"/>` + T(String(v), x, by + bh + 6 * u + ls * .8, ls * .7, P.ink, 'middle'); });
+      axis += T(prof.xLabel, bx + bw, by + bh + ls * 3.2, ls * .7, P.ink, 'end') + T(prof.rowLabel, bx - 6 * u, by + ls * .6, ls * .7, P.ink, 'end');
+      cap = prof.cap;
+    } else {
+      const beatHz = P.bpm / 60, dur = P.rBars * 4 / beatHz, rowH = bh / P.rN;
+      for (let r = 0; r < P.rN; r++) { const ph = (R() - .5) * .6; let last = -1e9;
+        for (let t = 0; t < dur; t += .001) { const lam = P.rRate * (1 + P.rMod * Math.cos(2 * Math.PI * beatHz * t + ph)); if (R() < lam * .001) { const x = bx + t / dur * bw; if (P.rEven && x - last < gap) continue; last = x; d += `M${f1(x)} ${f1(by + r * rowH + rowH * (1 - P.rTickH) / 2)}v${f1(rowH * P.rTickH)}`; } } }
+      for (let b = 0; b <= P.rBars * 4; b++) { const x = bx + b / (P.rBars * 4) * bw; axis += `<path d="M${f1(x)} ${f1(by - (b % 4 ? 3 : 7) * u)}V${f1(by - 1 * u)}" stroke="${P.ink}" stroke-width="${f2(P.axMatch ? P.rTick * u : .7 * u)}"/>`; }
+      cap = `hypothetical · ${P.rN} Poisson neurons locked to ${P.bpm} BPM (${f2(beatHz)} Hz) — not a property of real cells`;
+    }
+    if (P.rBare) { bands = axis = cap = ''; }
+    L['spike-raster'] = bands + `<path d="${d}" stroke="${P.line}" stroke-width="${f2(P.rTick * u)}"/>` + (dB ? `<path d="${dB}" stroke="${P.accent}" stroke-width="${f2(P.rTick * 1.6 * u)}"/>` : '') + axis + (cap ? T(cap, bx, by - 10 * u, ls * .72, P.ink) : '');
+  }
+
+  /* Ebbinghaus forgetting curve */
+  if (P.fOn) {
+    const bx = P.fX * W, by = P.fY * H, bw = P.fW * W, bh = P.fH * H, lt0 = Math.log(.2), lt1 = Math.log(1000);
+    const X = t => bx + (Math.log(t) - lt0) / (lt1 - lt0) * bw, Y = v => by + bh - v / 70 * bh;
+    let fit = ''; for (let i = 0; i <= 80; i++) { const t = Math.exp(lt0 + (lt1 - lt0) * i / 80); fit += (i ? 'L' : 'M') + f1(X(t)) + ' ' + f1(Y(EBBFIT.a * Math.pow(t, EBBFIT.b))); }
+    let g = `<path d="M${f1(bx)} ${f1(by)}V${f1(by + bh)}H${f1(bx + bw)}" stroke="${P.ink}" stroke-width="${f2(.7 * u)}" fill="none"/><path d="${fit}" stroke="${P.line}" stroke-width="${f2(1.1 * u)}" fill="none"/>`;
+    EBB.forEach(([t, v]) => g += `<circle cx="${f1(X(t))}" cy="${f1(Y(v))}" r="${f1(3 * u)}" fill="none" stroke="${P.ink}" stroke-width="${f2(.9 * u)}"/>`);
+    [[1, '1 h'], [24, '1 d'], [744, '31 d']].forEach(([t, l]) => g += T(l, X(t), by + bh + ls * 1.1, ls * .75, P.ink, 'middle'));
+    g += T(`Ebbinghaus (1885) · savings % · fit ${f1(EBBFIT.a)}·t^${f2(EBBFIT.b)}`, bx, by - 8 * u, ls * .8, P.ink);
+    L['forgetting-curve'] = g;
+  }
+
+  /* caption + credits — generated from the cell's own metadata */
+  if (n && (P.capOn || P.credits)) {
+    let c = '', y = H - m;
+    if (P.credits) { const lines = [`Morphology: ${n.citation || 'see NeuroMorpho.Org ' + n.nmo}`, `via NeuroMorpho.Org (RRID:SCR_002145), ${n.nmo} · Tecuatl, Ljungquist & Ascoli (2024) · CC BY 4.0`];
+      lines.reverse().forEach(l => { c += T(fitText(l, W - m * 2, ls * .62), m, y, ls * .62, P.ink, 'start', 30); y -= ls * .95; }); y -= ls * .6; }
+    if (P.capOn) { const reg = n.region.filter(r => !['left', 'right'].includes(r)).join(', ');
+      const l1 = `fig. ${String(P.figNo).padStart(2, '0')} — ${n.title.toLowerCase()}`, l2 = `${SCI[n.species] || n.species} · ${reg}${n.stain ? ' · ' + n.stain : ''}`;
+      c += T(l2, m, y, ls * .8, P.ink); y -= ls * 1.3; c += T(l1, m, y, ls, P.ink); }
+    L.caption = c;
+  }
+
+  /* compose */
+  const drawing = ['grid-cells', 'cell-glow', 'cell'].map(k => LG(k, L[k])).join('');
+  let body = LG('background', L.background);
+  if (P.bloom > 0) { defs.push(`<filter id="bloom" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${f1(18 * u)}"/></filter>`); body += LG('bloom', `<use href="#drawing" filter="url(#bloom)" opacity="${P.bloom}"/>`); }
+  body += `<g id="drawing" inkscape:label="drawing" inkscape:groupmode="layer">${drawing}</g>`;
+  body += ['inset', 'scale-bar', 'part-labels', 'legend', 'action-potential', 'spike-raster', 'forgetting-curve', 'caption'].map(k => LG(k, L[k])).join('');
+  return `<defs>${defs.join('')}</defs>${body}`;
+}
+function fitText(str, maxW, size) { if (tw(str, size, 30) <= maxW) return str; let s = str; while (s.length > 8 && tw(s + '…', size, 30) > maxW) s = s.slice(0, -1); return s + '…'; }
+function render() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+  try { const t0 = performance.now(); const svg = build(); art.setAttribute('viewBox', `0 0 ${W} ${H}`); art.setAttribute('width', W); art.setAttribute('height', H); art.innerHTML = svg;
+    const fr = $('#frame'), sz = W + 'x' + H; if (fr.dataset.sz !== sz) { fr.style.width = W + 'px'; fr.style.height = H + 'px'; fr.dataset.sz = sz; requestAnimationFrame(() => HTY.canvas && HTY.canvas.fit()); }
+    $('#status').textContent = `${Math.round(performance.now() - t0)} ms`; $('#status').classList.remove('sp-err'); } catch (e) { console.error(e); $('#status').textContent = 'error: ' + e.message; $('#status').classList.add('sp-err'); } }); }
+
+/* ───────── controls ───────── */
+const IC = {
+  neuron: '<circle cx="12" cy="12" r="2.6"/><path d="M12 9.4V3M10 13.6L5 19M14 13.6l4 6M9.6 11l-6-2M14.4 11L21 8M12 3l-2-1M12 3l2-1"/>',
+  orbit: '<ellipse cx="12" cy="12" rx="9" ry="4"/><circle cx="12" cy="12" r="2"/><path d="M12 3v18" opacity=".4"/>',
+  pen: '<path d="M4 20l4-1L19 8a2 2 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',
+  zoom: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/>',
+  raster: '<path d="M5 4v4M9 4v4M11 4v4M17 4v4M7 10v4M13 10v4M15 10v4M19 10v4M5 16v4M10 16v4M16 16v4"/>',
+  wave: '<path d="M3 15h5l2-10 3 15 2-5h6"/>',
+  hex: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="2"/>',
+  curve: '<path d="M4 4v16h16"/><path d="M6 6c2 7 6 9 13 10"/>',
+  drop: '<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',
+  type: '<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
+  grid: '<path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  export: '<path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" opacity=".5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+  frame: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1" opacity=".5"/>',
+  plate: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><circle cx="10" cy="9" r="2.5"/><path d="M7 16h10M7 18.5h6"/>',
+  key: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k] || ''}</svg>`;
+const CHEV = '<svg class="hty-select-chev" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2l5 4 5-4"/></svg>';
+const fmt = (s, v) => s.st >= 1 ? String(Math.round(v)) : (+v).toFixed(s.st >= .1 ? 1 : s.st >= .01 ? 2 : 3);
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function factsHTML() { const n = N.find(x => x.key === P.cell); if (!n) return '';
+  const parts = [...new Set(n.pts.map(p => TYPES[p[0]]).filter(Boolean))].join(', ');
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  return `<div class="sp-facts"><div class="ttl">${n.title}</div><div class="txt">${n.note}</div><dl>
+    ${row('species', SCI[n.species] || n.species)}${row('region', n.region.join(', '))}${row('cell type', n.cellType.join(', '))}${row('stain', n.stain || '—')}
+    ${row('traced', `${parts} · ${n.pts.length} points`)}${row('source', n.citation || '')}${row('id', `${n.nmo} · ${n.archive} archive`)}</dl></div>`; }
+
+function ctrlHTML(s) { const id = 'c-' + s.k, w = s.k ? ` id="w-${s.k}"` : '';
+  if (s.t === 'facts') return `<div id="facts"></div>`;
+  if (s.t === 'pair') { const f = (x, g) => `<label class="tf" title="${x.l} · drag to adjust, double-click to type"><span class="g">${g}</span><input type="number" id="c-${x.k}" data-k="${x.k}" data-scrub="${x.st >= 1 ? 1 : .002}" data-step="${x.st}" data-min="${x.min}" data-max="${x.max}"/></label>`;
+    return `<div class="field" id="w-${s.a.k}"><span class="name">${s.l}</span><div class="tf-row">${f(s.a, s.ga)}${f(s.b, s.gb)}</div></div>`; }
+  if (s.t === 'cols') return `<div class="sp-cols">${s.items.map(ctrlHTML).join('')}</div>`;
+  if (s.t === 'r' && s.num) return `<div class="field"${w}><span class="name">${s.l}</span><div class="stepper"><button data-step="-1" aria-label="Less">−</button><div class="vs"></div><input type="number" id="${id}" data-k="${s.k}" min="${s.min}" max="${s.max}"/><div class="vs"></div><button data-step="1" aria-label="More">+</button></div></div>`;
+  if (s.t === 'r') return `<div class="field"${w}><div class="field-head"><span class="name">${s.l}</span><span class="val num" data-o="${s.k}"></span></div><input type="range" id="${id}" data-k="${s.k}" min="${s.min}" max="${s.max}" step="${s.st}" title="Double-click to reset"/></div>`;
+  if (s.t === 's' && s.cards) return `<div class="sp-assets" id="w-${s.k}">${s.o.map(([v]) => `<button type="button" class="sp-asset${v === 'plate' ? ' wide' : ''}" data-asset="${v}">${svg(ASSETS[v].ic)}<span class="nm">${ASSETS[v].name}</span></button>`).join('')}</div>`;
+  if (s.t === 's' && s.seg) return `<div class="field"${w}><span class="name">${s.l}</span><div class="seg fill" data-seg="${s.k}">${s.o.map(([v], i) => `<button type="button" data-sv="${v}">${s.seg[i]}</button>`).join('')}</div></div>`;
+  if (s.t === 's') return `<div class="field"${w}><span class="name">${s.l}</span><select id="${id}" data-k="${s.k}" hidden>${s.o.map(([v, l]) => `<option value="${v}">${escH(l)}</option>`).join('')}</select>
+    <div class="hty-select" data-native="${id}"><button type="button" class="hty-select-btn"><span class="hty-select-val">${escH(s.o[0][1])}</span>${CHEV}</button>
+    <div class="hty-select-menu" role="listbox">${s.o.map(([v, l]) => `<button type="button" class="hty-opt" data-value="${v}">${escH(l)}</button>`).join('')}</div></div></div>`;
+  if (s.t === 'c') return `<div class="field"${w}><span class="name">${s.l}</span><input type="color" id="${id}" data-k="${s.k}"/></div>`;
+  if (s.t === 'b') return `<div class="switch" data-sw="${s.k}"${w}><span class="name">${s.l}</span><div class="track-sw" id="${id}" role="switch" tabindex="0"></div></div>`;
+  if (s.t === 'x') return `<div class="field"${w}><span class="name">${s.l}</span><input type="text" id="${id}" data-k="${s.k}" spellcheck="false"/></div>`; }
+
+const NOTES = {
+  'Grid cells': 'Idealised grid-cell rate map: three plane waves 60° apart (Solstad et al., 2006). Real grid cells come in discrete modules whose spacing steps by ≈1.42 (Stensola et al., 2012). Grid patterns tend to sit ≈7.5° off the walls of the room (Stensola et al., 2015) — hence the default.',
+  'Action potential': 'Simulated live from the Hodgkin–Huxley equations (1952, squid giant axon; resting ≈ −65 mV). In beat mode each beat subdivision injects a 1 ms current pulse — tempo in BPM ÷ 60 = Hz.',
+  'Spike raster': 'Follows the cell on the plate: each cell type gets the classic experiment it is known for (place-cell laps, grid fields, sparse dentate firing, CA3 bursts, prefrontal delay activity, theta-paced interneuron, Purkinje simple + complex spikes). Simulated from typical published numbers, never presented as a recording. Memory-circuit mode stacks the four stages of the hippocampal loop (entorhinal → dentate → CA3 → CA1) on one shared 2 m track, independent of the cell shown. Beat mode is a hypothetical: real neurons do not lock to club tempo, though EEG does track musical beat (Nozaradan et al., 2011).',
+  'Forgetting curve': 'Ebbinghaus’s own measurements (1885): how much effort he saved relearning nonsense syllables after a delay. A power law fits his data better than a simple exponential.',
+  'Inset (magnified)': 'The same reconstruction drawn larger around a real point on the cell, with its own scale bar — like a figure zoom-in.',
+};
+const INFO_CHEV = '<svg viewBox="0 0 8 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 1l4 4-4 4"/></svg>';
+const CUSTOM = {
+  about: () => `<div class="sp-about" id="about"></div>`,
+  credit: () => `<div class="btn-row"><button type="button" class="btn ghost sm" id="copyCredit">Copy credit</button></div>`,
+  export: () => `<div class="btn-row"><button type="button" class="btn sm" id="svgBtn2">${svg('export')}Layered SVG</button><button type="button" class="btn ghost sm" id="pngBtn2">PNG</button></div>
+    <p class="note">The SVG keeps every element on its own named layer (Illustrator, Figma, Inkscape). File name: <span class="num" id="fnameOut"></span></p>`,
+  keys: () => `<div class="an-keys"><span class="kbd">E</span><span>Export layered SVG</span><span class="kbd">⇧E</span><span>Export PNG</span>
+    <span class="kbd">[ ]</span><span>Previous · next cell</span><span class="kbd">F</span><span>Fit plate to view</span>
+    <span class="kbd">Space</span><span>Drag to pan · scroll to zoom</span><span class="kbd">2×click</span><span>Reset a slider</span></div>`,
+};
+(function buildUI() {
+  const sp = $('#rail .sp'), panels = $('#panels');
+  TABS.forEach((t, i) => {
+    sp.insertAdjacentHTML('beforebegin', `<button type="button" class="tab${i === 0 ? ' active' : ''}" data-tab="${t.key}">${t.label}</button>`);
+    const html = t.groups.map(g => `<div class="group"${g.on ? ` data-on="${g.on.k}"` : ''}${g.show ? ` data-show="${g.show.join(' ')}"` : ''}>
+      <div class="group-h">${svg(g.ic)}<span class="lbl">${g.h}</span>${g.on ? `<span class="sp"></span><div class="track-sw" id="c-${g.on.k}" data-sw="${g.on.k}" role="switch" tabindex="0" title="Show on plate"></div>` : ''}</div>
+      ${g.items.map(ctrlHTML).join('')}${g.foot ? `<p class="note">${g.foot}</p>` : ''}${g.custom ? CUSTOM[g.custom]() : ''}
+      ${g.note && NOTES[g.note] ? `<details class="sp-info"><summary>${INFO_CHEV}The science</summary><p>${NOTES[g.note]}</p></details>` : ''}</div>`).join('');
+    panels.insertAdjacentHTML('beforeend', `<div class="panel-grid" data-tab-panel="${t.key}"${i ? ' style="display:none"' : ''}>${html}</div>`);
+  });
+})();
+
+function syncSel(id, v) { const box = document.querySelector(`.hty-select[data-native="${id}"]`); if (!box) return;
+  box.querySelectorAll('.hty-opt').forEach(o => { const on = o.dataset.value === String(v); o.classList.toggle('is-selected', on); if (on) box.querySelector('.hty-select-val').textContent = o.textContent.trim(); }); }
+function syncUI() {
+  SPECS.forEach(s => { const el = document.getElementById('c-' + s.k), v = P[s.k];
+    if (s.t === 'b') { if (el) { el.classList.toggle('on', !!v); el.setAttribute('aria-checked', !!v); } }
+    else if (s.t === 's' && s.seg) document.querySelectorAll(`[data-seg="${s.k}"] button`).forEach(b => b.classList.toggle('active', b.dataset.sv === String(v)));
+    else if (el) {
+      if (el.type === 'range') { el.value = v; HTY.paintRange(el); const o = document.querySelector(`[data-o="${s.k}"]`); if (o) o.textContent = fmt(s, v); }
+      else if (el.type === 'number') { if (document.activeElement !== el || el.readOnly) el.value = fmt(s, v); }
+      else { el.value = v; if (s.t === 's') syncSel(el.id, v); } }
+    const w = document.getElementById('w-' + s.k); if (w && s.when) w.style.display = s.when(P) ? '' : 'none'; });
+  document.querySelectorAll('.group[data-on]').forEach(g => g.classList.toggle('off', !P[g.dataset.on]));
+  // asset mode: only the groups (and tabs) that shape this asset
+  const A = ASSETS[P.asset] ? P.asset : 'plate'; document.body.dataset.asset = A;
+  document.querySelectorAll('.group[data-show]').forEach(g => g.style.display = g.dataset.show.split(' ').includes(A) ? '' : 'none');
+  document.querySelectorAll('[data-tab-panel]').forEach(pn => { const any = [...pn.querySelectorAll(':scope > .group')].some(g => g.style.display !== 'none');
+    const tb = document.querySelector(`[data-tab="${pn.dataset.tabPanel}"]`); if (tb) tb.style.display = any ? '' : 'none'; });
+  document.querySelectorAll('.sp-asset').forEach(b => b.classList.toggle('on', b.dataset.asset === A));
+  const ab = $('#about'), M = ASSETS[A];
+  if (ab) ab.innerHTML = `<div class="ttl">${M.name}</div><p>${M.what}</p><dl class="row"><dt>use for</dt><dd>${M.use}</dd></dl><dl class="row"><dt>source</dt><dd>${M.real}</dd></dl>
+    <div class="chips">${M.sizes.map(z => `<button type="button" class="chip${P.canvas === z ? ' active' : ''}" data-size="${z}">${(SPEC.canvas.o.find(o => o[0] === z) || [z, z])[1]}</button>`).join('')}</div>`;
+  const ta = $('#teleAsset'); if (ta) ta.textContent = M.name;
+  $('#facts').innerHTML = factsHTML();
+  const n = N.find(x => x.key === P.cell);
+  $('#teleCell').textContent = n ? n.title : '—'; $('#teleFig').textContent = String(P.figNo).padStart(2, '0');
+  $('#teleSize').textContent = P.canvas.replace('x', ' × '); const fo = $('#fnameOut'); if (fo) fo.textContent = fname('svg');
+}
+function save() { try { localStorage.setItem('anemoia-specimen', JSON.stringify(P)); } catch (e) {} }
+function setP(k, v) { const s = SPEC[k]; if (!s) return;
+  if (s.t === 'r') { v = +v; if (!isFinite(v)) return; v = Math.min(s.max, Math.max(s.min, Math.round(v / s.st) * s.st)); v = +v.toFixed(4); }
+  P[k] = v;
+  if (k === 'palette') { const p = PALETTES[P.palette]; Object.assign(P, { bg: p[1], ink: p[2], line: p[3], accent: p[4] }); }
+  syncUI(); save(); render(); }
+const panelsEl = $('#panels');
+const onField = e => { const k = e.target.dataset.k; if (!k || !SPEC[k] || SPEC[k].t === 'b') return; setP(k, e.target.value); };
+panelsEl.addEventListener('input', onField);
+panelsEl.addEventListener('change', e => { if (e.target.tagName === 'SELECT' || e.target.type === 'number') onField(e); });
+panelsEl.addEventListener('click', e => {
+  const sb = e.target.closest('[data-sv]'); if (sb) { setP(sb.closest('[data-seg]').dataset.seg, sb.dataset.sv); return; }
+  const sw = e.target.closest('[data-sw]'); if (sw) { const k = sw.dataset.sw; setP(k, !P[k]); return; }
+  const as = e.target.closest('[data-asset]'); if (as) { setP('asset', as.dataset.asset); return; }
+  const sz = e.target.closest('[data-size]'); if (sz) { setP('canvas', sz.dataset.size); return; }
+  if (e.target.closest('#copyCredit')) { const t = creditText(); navigator.clipboard.writeText(t).then(() => ANEMOIA.toast('Credit copied'), () => prompt('Credit', t)); }
+});
+panelsEl.addEventListener('keydown', e => { const sw = e.target.closest('.track-sw'); if (sw && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); const k = sw.dataset.sw || sw.id.slice(2); setP(k, !P[k]); } });
+panelsEl.addEventListener('dblclick', e => { const k = e.target.dataset.k; if (k && SPEC[k].t === 'r' && e.target.type === 'range') setP(k, SPEC[k].d); });
+function stepCell(d) { const i = N.findIndex(n => n.key === P.cell); if (i < 0) return; setP('cell', N[(i + d + N.length) % N.length].key); }
+$('#prevCell').onclick = () => stepCell(-1); $('#nextCell').onclick = () => stepCell(1);
+
+/* ───────── export ───────── */
+function cleanSVG(scale = 1) { const c = art.cloneNode(true); c.removeAttribute('id'); c.removeAttribute('style');
+  c.setAttribute('width', W * scale); c.setAttribute('height', H * scale); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  c.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink'); c.setAttribute('xmlns:inkscape', 'http://www.inkscape.org/namespaces/inkscape');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + c.outerHTML.replaceAll(' href="#', ' xlink:href="#'); }
+function fname(ext) { const a = P.asset || 'plate', cellish = ['plate', 'neuron', 'raster'].includes(a) && !(a === 'raster' && P.rMode === 'circuit');
+  return a === 'plate' ? `anemoia-specimen_${P.cell}_fig${String(P.figNo).padStart(2, '0')}.${ext}` : `anemoia-${a}${a === 'raster' && P.rMode !== 'cell' ? '-' + P.rMode : ''}${cellish ? '_' + P.cell : ''}_${P.canvas}.${ext}`; }
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function exportSVG() { download(new Blob([cleanSVG()], { type: 'image/svg+xml' }), fname('svg')); ANEMOIA.toast('Layered SVG saved'); }
+function exportPNG() { const k = +P.pngScale, img = new Image();
+  OUTLINE = true; art.innerHTML = build(); const svg = cleanSVG(k); OUTLINE = false; art.innerHTML = build();   // an SVG drawn as an image can't load web fonts → outline for PNG
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  img.onload = () => { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    c.toBlob(b => { download(b, fname('png')); ANEMOIA.toast(`PNG ${c.width} × ${c.height} saved`); }, 'image/png'); }; img.src = url; }
+$('#svgBtn').onclick = $('#svgBtn2').onclick = exportSVG;
+$('#pngBtn').onclick = $('#pngBtn2').onclick = exportPNG;
+addEventListener('keydown', e => {
+  if (/input|textarea|select/i.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'e') exportSVG(); else if (e.key === 'E') exportPNG();
+  else if (e.key === '[') stepCell(-1); else if (e.key === ']') stepCell(1);
+  else if (e.key === 'f' && HTY.canvas) HTY.canvas.fit();
+});
+let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => HTY.canvas && HTY.canvas.fit(), 120); });
+
+if (!N.length) $('#status').textContent = 'neurons.js missing';
+syncUI(); render();
+</script>
+<script src="simple.js"></script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anemoia · Logo Motion</title>
+<!-- ════════════════════════════════════════════════════════════════════════
+     ANEMOIA · LOGO MOTION (temporary companion to the Type Engine)
+     Morphs the wordmark between two states: Start (A) → End (B).
+     Each state = letters from the Type Engine (current or any saved preset)
+     + its own stroke, width, tightness, corners, per-letter variant and kerning.
+     Every stroke is flattened to the same number of points in both states and
+     matched (rotation / direction) so any two letterforms can morph smoothly.
+     Reads localStorage only: 'anemoia-type-engine' + '-presets'. Own state in
+     'anemoia-logo-motion'. Nothing is written back to the engine.
+     ════════════════════════════════════════════════════════════════════════ -->
+<link rel="stylesheet" href="../../shared/sheeren-tools.css"/>
+<link rel="stylesheet" href="../anemoia.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  .lm-wrap { position: absolute; inset: 0 0 64px 0; display: grid; place-items: center; padding: 24px; }
+  #cv { max-width: 100%; max-height: 100%; border: 1px solid var(--line-2); background:
+        repeating-conic-gradient(#e0e0dc 0 25%, #ececea 0 50%) 0 0 / 20px 20px; }
+  .lm-time { position: absolute; left: 24px; right: 24px; bottom: 16px; height: 40px; display: flex; align-items: center; gap: 14px;
+             background: var(--dock); border: 1px solid var(--line); border-radius: var(--r-md); padding: 0 12px; }
+  .lm-time input[type=range] { flex: 1; }
+  .lm-time .num { font-size: 11px; color: var(--ink-2); min-width: 92px; text-align: right; }
+  .lm-letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+  .lm-letter { display: flex; align-items: center; gap: 8px; }
+  .lm-letter b { font-family: var(--mono); font-size: 13px; font-weight: 500; width: 14px; text-align: center; }
+  .lm-letter select { padding: 6px 24px 6px 8px; font-size: 11.5px; background-position: right 8px center; }
+  .lm-kern { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .lm-kern .field-head .name { font-family: var(--mono); font-size: 11px; }
+  .lm-bez { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .lm-bez input { padding: 7px 8px; text-align: center; }
+  .lm-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hty .switch .name { cursor: pointer; }
+</style>
+</head>
+<body class="hty" data-anemoia="type">
+  <div class="hty-stage" id="stage">
+    <div class="hty-tele">
+      <div class="read"><span class="lbl">Word</span><b id="tWord">anemoia</b></div>
+      <div class="read"><span class="lbl">Frame</span><b id="tSize">1920 × 1080</b></div>
+      <div class="read"><span class="lbl">Length</span><b id="tLen">—</b></div>
+    </div>
+    <div class="lm-wrap"><canvas id="cv" width="1920" height="1080"></canvas></div>
+    <div class="lm-time">
+      <button class="vbtn" id="play" title="Play / pause (Space)"></button>
+      <input type="range" id="scrub" min="0" max="1000" value="1000"/>
+      <span class="num" id="tNow">0.00 s</span>
+      <button class="vbtn" id="toA" title="Jump to start (A)">A</button><button class="vbtn" id="toB" title="Jump to end (B)">B</button>
+    </div>
+  </div>
+
+  <div class="hty-dock">
+    <div class="hty-rail">
+      <button class="tab active" data-tab="a">Start</button><button class="tab" data-tab="b">End</button>
+      <button class="tab" data-tab="motion">Motion</button><button class="tab" data-tab="out">Output</button>
+      <div class="sp"></div>
+    </div>
+    <div class="hty-panel"><div class="hty-panel-inner">
+      <div class="panel-grid" data-tab-panel="a" id="pA"></div>
+      <div class="panel-grid" data-tab-panel="b" id="pB" style="display:none"></div>
+      <div class="panel-grid" data-tab-panel="motion" id="pM" style="display:none"></div>
+      <div class="panel-grid" data-tab-panel="out" id="pO" style="display:none"></div>
+    </div></div>
+    <div class="hty-main">
+      <div class="hty-chip"><div class="nm">Anemoia</div><div class="lbl">Logo motion · temporary</div></div>
+      <div class="an-actions">
+        <button class="icon-btn" id="swap" title="Swap start and end"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></button>
+        <button class="icon-btn" id="pngSeq" title="Export PNG sequence (.zip, keeps transparency)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16"/></svg></button>
+        <button class="btn" id="vid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 12l-4-4m4 4l4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>Export video</button>
+      </div>
+    </div>
+  </div>
+
+<script src="../../shared/tool-ui.js"></script>
+<script src="../anemoia.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const toast = m => window.ANEMOIA ? ANEMOIA.toast(m) : null;
+const DEF = { widthK: 1, stroke: 12, radius: 42, soft: .72, gap: .8, cap: 'round', join: 'round', xh: 100, asc: 150, desc: 50 };
+const N = 256;   // points per stroke after flattening
+
+/* ───────── fonts from the Type Engine (read-only) ───────── */
+function readFonts() {
+  const out = [];
+  try { const f = JSON.parse(localStorage.getItem('anemoia-type-engine') || 'null'); if (f && f.glyphs) out.push({ id: 'current', name: 'Type Engine · current', font: f }); } catch (e) {}
+  try { (JSON.parse(localStorage.getItem('anemoia-type-engine-presets') || '[]') || []).forEach(p => p && p.font && p.font.glyphs && out.push({ id: p.id, name: p.name || 'preset', font: p.font })); } catch (e) {}
+  return out;
+}
+let FONTS = readFonts();
+const fontOf = id => (FONTS.find(f => f.id === id) || FONTS[0] || { font: { glyphs: {}, alts: {}, params: {} } }).font;
+const inked = g => g && g.strokes && g.strokes.length;
+function variants(font, c) {                       // every version of a letter: active first, then the stored alternates
+  for (const k of [c, c.toLowerCase(), c.toUpperCase()]) { const list = [font.glyphs[k], ...((font.alts || {})[k] || [])].filter(inked); if (list.length) return list; }
+  return [];
+}
+const vname = (g, i) => g.name || (i ? 'variant ' + i : 'standard');
+
+/* ───────── state ───────── */
+const paramsOf = id => ({ ...DEF, ...(fontOf(id).params || {}) });
+function freshState(id, tight) { const p = paramsOf(id);
+  return { src: id, stroke: p.stroke, widthK: p.widthK, gap: tight ? -1 : p.gap, radius: p.radius, soft: p.soft, v: {}, kern: [] }; }
+const firstId = () => (FONTS[0] || {}).id || 'current';
+let S = {
+  word: 'anemoia', A: freshState(firstId(), true), B: freshState(firstId(), false),
+  dur: 2.4, holdA: .6, holdB: 1.2, ease: 'quint', bez: [.16, 1, .3, 1], stagger: .18, order: 'center', loop: true,
+  size: '1920x1080', bg: '#ef4a00', ink: '#1b1212', clear: false, logoW: .925, anchor: 'left', margin: 43, baseY: .862, fps: 60, fmt: 'auto',
+};
+try { const s = JSON.parse(localStorage.getItem('anemoia-logo-motion') || 'null'); if (s && s.A && s.B) S = { ...S, ...s }; } catch (e) {}
+const save = () => { try { localStorage.setItem('anemoia-logo-motion', JSON.stringify(S)); } catch (e) {} };
+
+/* ───────── geometry: engine stroke → flattened, matched points ───────── */
+function strokeD(s, R, k) {      // same construction as the Type Engine (rounded corners as cubic béziers)
+  const pts = s.pts, n = pts.length, closed = s.closed && n > 2; if (!n) return '';
+  const live = j => pts[j][2] > 0 && (closed || (j > 0 && j < n - 1));
+  const corner = i => { if (!live(i)) return null;
+    const P0 = pts[i], A = pts[(i - 1 + n) % n], B = pts[(i + 1) % n];
+    const la = Math.hypot(A[0] - P0[0], A[1] - P0[1]) || 1, lb = Math.hypot(B[0] - P0[0], B[1] - P0[1]) || 1;
+    const r = Math.min(R * P0[2], live((i - 1 + n) % n) ? la / 2 : la, live((i + 1) % n) ? lb / 2 : lb); if (r < .01) return null;
+    const a = [P0[0] + (A[0] - P0[0]) / la * r, P0[1] + (A[1] - P0[1]) / la * r], b = [P0[0] + (B[0] - P0[0]) / lb * r, P0[1] + (B[1] - P0[1]) / lb * r];
+    return { a, b, c1: [a[0] + (P0[0] - a[0]) * k, a[1] + (P0[1] - a[1]) * k], c2: [b[0] + (P0[0] - b[0]) * k, b[1] + (P0[1] - b[1]) * k] }; };
+  const C = pts.map((_, i) => corner(i)); let d = '';
+  const go = i => { const c = C[i]; d += c ? `L${c.a[0]} ${c.a[1]}C${c.c1[0]} ${c.c1[1]} ${c.c2[0]} ${c.c2[1]} ${c.b[0]} ${c.b[1]}` : `L${pts[i][0]} ${pts[i][1]}`; };
+  if (closed) { const s0 = C[0] ? C[0].b : pts[0]; d += `M${s0[0]} ${s0[1]}`; for (let i = 1; i < n; i++) go(i); if (C[0]) go(0); d += 'Z'; }
+  else { d += `M${pts[0][0]} ${pts[0][1]}`; for (let i = 1; i < n; i++) go(i); }
+  return d;
+}
+const probe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+const probeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+probeSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden'; probeSvg.appendChild(probe); document.body.appendChild(probeSvg);
+function flatten(stroke, st, k) {
+  const pts = stroke.pts.map(p => [p[0] * k, p[1], p[2]]), closed = !!stroke.closed && pts.length > 2;
+  if (pts.length === 1 || (pts.length === 2 && Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) < 1)) {   // a dot
+    const [x, y] = pts[0], h = (st.cap === 'butt') ? st.stroke / 2 : .25;
+    const a = st.cap === 'butt' ? [x, y - h] : [x - h, y], b = st.cap === 'butt' ? [x, y + h] : [x + h, y];
+    return { P: Array.from({ length: N }, (_, i) => [a[0] + (b[0] - a[0]) * i / (N - 1), a[1] + (b[1] - a[1]) * i / (N - 1)]), closed: false };
+  }
+  probe.setAttribute('d', strokeD({ pts, closed }, st.radius, st.soft));
+  const L = probe.getTotalLength(), P = [];
+  // closed strokes end on their start, so a closed↔open morph never shows a gap
+  for (let i = 0; i < N; i++) { const q = probe.getPointAtLength(L * i / (N - 1)); P.push([q.x, q.y]); }
+  return { P, closed };
+}
+// lay out one state: letters → [{ strokes:[{P,closed}], x, sw }]
+function layout(st) {
+  const font = fontOf(st.src), p = { ...DEF, ...(font.params || {}), ...st }, letters = []; let x = 0;
+  [...S.word].forEach((c, i) => {
+    const list = c === ' ' ? [] : variants(font, c);
+    const g = list.find((g, j) => vname(g, j) === st.v[i]) || list[0];
+    if (!g) { x += 60 + p.stroke * (1 + p.gap) + (st.kern[i] || 0); letters.push(null); return; }
+    x += g.l || 0;
+    letters.push({ x, strokes: g.strokes.map(s => flatten(s, p, p.widthK)), sw: p.stroke, cap: p.cap, join: p.join });
+    x += g.w * p.widthK + (g.r || 0) + p.stroke * (1 + p.gap) + (st.kern[i] || 0);
+  });
+  return { letters, p };
+}
+const centroid = P => P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]);
+function matchStroke(a, b) {        // re-index b so its points line up with a (start point + direction)
+  let best = null, bestD = Infinity;
+  const tryOrder = Q => { if (a.closed && b.closed) { for (let r = 0; r < N; r += 2) { let d = 0; for (let j = 0; j < N; j += 4) { const q = Q[(j + r) % N]; d += (a.P[j][0] - q[0]) ** 2 + (a.P[j][1] - q[1]) ** 2; }
+        if (d < bestD) { bestD = d; best = Q.map((_, j) => Q[(j + r) % N]); } } }
+      else { let d = 0; for (let j = 0; j < N; j += 4) d += (a.P[j][0] - Q[j][0]) ** 2 + (a.P[j][1] - Q[j][1]) ** 2; if (d < bestD) { bestD = d; best = Q; } } };
+  tryOrder(b.P); tryOrder([...b.P].reverse());
+  return best;
+}
+let PAIRS = null;     // per letter: { ax, bx, swA, swB, strokes:[{A,B,closed}] }
+function build() {
+  const LA = layout(S.A), LB = layout(S.B);
+  PAIRS = LB.letters.map((lb, i) => { const la = LA.letters[i];
+    if (!la && !lb) return null;
+    const empty = l => ({ x: l ? l.x : 0, strokes: [], sw: l ? l.sw : 1 });
+    const A = la || empty(lb), B = lb || empty(la), n = Math.max(A.strokes.length, B.strokes.length), strokes = [];
+    for (let k = 0; k < n; k++) {
+      let a = A.strokes[k], b = B.strokes[k];
+      if (!a) { const c = centroid(b.P); a = { P: b.P.map(() => c), closed: b.closed }; }     // grows out of a point
+      if (!b) { const c = centroid(a.P); b = { P: a.P.map(() => c), closed: a.closed }; }
+      strokes.push({ A: a.P, B: matchStroke(a, b), closed: a.closed && b.closed });
+    }
+    return { ax: A.x, bx: B.x, swA: A.sw, swB: B.sw, strokes };
+  });
+  // frame transform from the END state, so the final logo lands exactly where it should
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  PAIRS.forEach(pr => pr && pr.strokes.forEach(s => s.B.forEach(q => { x0 = Math.min(x0, q[0] + pr.bx); x1 = Math.max(x1, q[0] + pr.bx); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); })));
+  const hw = LB.p.stroke / 2; BOX = { x0: x0 - hw, x1: x1 + hw, y0: y0 - hw, y1: y1 + hw }; CAP = LB.p.cap; JOIN = LB.p.join;
+}
+let BOX = { x0: 0, x1: 1, y0: -1, y1: 0 }, CAP = 'round', JOIN = 'round';
+
+/* ───────── easing ───────── */
+function bezier(x1, y1, x2, y2) {      // CSS cubic-bezier → t ↦ y
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const X = t => ((ax * t + bx) * t + cx) * t, Y = t => ((ay * t + by) * t + cy) * t, dX = t => (3 * ax * t + 2 * bx) * t + cx;
+  return x => { let t = x; for (let i = 0; i < 8; i++) { const e = X(t) - x, d = dX(t); if (Math.abs(e) < 1e-6 || Math.abs(d) < 1e-6) break; t -= e / d; } return Y(Math.min(1, Math.max(0, t))); };
+}
+const EASES = {
+  linear: ['Linear', t => t],
+  sine: ['Sine in-out', t => -(Math.cos(Math.PI * t) - 1) / 2],
+  cubic: ['Cubic in-out', t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2],
+  quint: ['Quint in-out', t => t < .5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2],
+  expo: ['Expo in-out', t => t === 0 ? 0 : t === 1 ? 1 : t < .5 ? 2 ** (20 * t - 10) / 2 : (2 - 2 ** (-20 * t + 10)) / 2],
+  outexpo: ['Expo out (snap, settle)', t => t === 1 ? 1 : 1 - 2 ** (-10 * t)],
+  custom: ['Custom cubic-bezier', null],
+};
+const easeFn = () => S.ease === 'custom' ? bezier(...S.bez) : EASES[S.ease][1];
+
+/* ───────── render ───────── */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+const total = () => S.holdA + S.dur + S.holdB;
+function progressAt(time) { return Math.min(1, Math.max(0, (time - S.holdA) / Math.max(.001, S.dur))); }
+function draw(time) {
+  const [W, H] = S.size.split('x').map(Number);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  ctx.clearRect(0, 0, W, H);
+  if (!S.clear) { ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H); }
+  if (!PAIRS) return;
+  const sc = W * S.logoW / (BOX.x1 - BOX.x0);
+  const ox = S.anchor === 'centre' ? W / 2 - (BOX.x0 + BOX.x1) / 2 * sc : S.margin - BOX.x0 * sc, oy = H * S.baseY;
+  const T = progressAt(time), ease = easeFn(), n = PAIRS.length;
+  const rank = i => S.order === 'left' ? i / Math.max(1, n - 1) : S.order === 'right' ? 1 - i / Math.max(1, n - 1) : Math.abs(i - (n - 1) / 2) / Math.max(.5, (n - 1) / 2);
+  ctx.strokeStyle = S.ink; ctx.lineCap = CAP; ctx.lineJoin = JOIN; ctx.miterLimit = 10;
+  PAIRS.forEach((pr, i) => { if (!pr) return;
+    const span = 1 - S.stagger, d = S.stagger * rank(i), p = ease(Math.min(1, Math.max(0, (T - d) / Math.max(.001, span))));
+    const lx = pr.ax + (pr.bx - pr.ax) * p;
+    ctx.lineWidth = Math.max(.1, (pr.swA + (pr.swB - pr.swA) * p) * sc);
+    pr.strokes.forEach(s => { ctx.beginPath();
+      for (let j = 0; j < N; j++) { const a = s.A[j], b = s.B[j], x = ox + (lx + a[0] + (b[0] - a[0]) * p) * sc, y = oy + (a[1] + (b[1] - a[1]) * p) * sc; j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      if (s.closed) ctx.closePath(); ctx.stroke(); });
+  });
+}
+
+/* ───────── playback ───────── */
+let now = total(), playing = false, t0 = 0, raf = 0;
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>', ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>';
+function setTime(t) { now = Math.min(total(), Math.max(0, t)); $('#scrub').value = Math.round(now / total() * 1000); HTY.paintRange($('#scrub')); $('#tNow').textContent = `${now.toFixed(2)} / ${total().toFixed(2)} s`; draw(now); }
+function tick(ts) { if (!playing) return; let t = (ts - t0) / 1000;
+  if (t > total()) { if (S.loop) { t0 = ts; t = 0; } else { playing = false; $('#play').innerHTML = ICON_PLAY; setTime(total()); return; } }
+  setTime(t); raf = requestAnimationFrame(tick); }
+function play(on = !playing) { playing = on; $('#play').innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+  if (on) { if (now >= total() - .001) now = 0; t0 = performance.now() - now * 1000; raf = requestAnimationFrame(tick); } else cancelAnimationFrame(raf); }
+$('#play').onclick = () => play(); $('#play').innerHTML = ICON_PLAY;
+$('#scrub').addEventListener('input', e => { play(false); setTime(+e.target.value / 1000 * total()); });
+$('#toA').onclick = () => { play(false); setTime(0); }; $('#toB').onclick = () => { play(false); setTime(total()); };
+document.addEventListener('keydown', e => { if (e.target.matches('input[type=text],input[type=number],textarea,select')) return;
+  if (e.code === 'Space') { e.preventDefault(); play(); } else if (e.key === 'a') $('#toA').click(); else if (e.key === 'b') $('#toB').click(); });
+
+/* ───────── controls ───────── */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const rng = (path, label, min, max, step, val, fmt = v => v) => `<div class="field"><div class="field-head"><span class="name">${label}</span><span class="val num" data-o="${path}">${fmt(val)}</span></div><input type="range" data-k="${path}" min="${min}" max="${max}" step="${step}" value="${val}"/></div>`;
+const sel = (path, label, opts, val) => `<div class="field"><span class="name">${label}</span><select data-k="${path}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+const sw = (path, label, val) => `<div class="switch" data-sw="${path}"><span class="name">${label}</span><div class="track-sw${val ? ' on' : ''}"></div></div>`;
+const grp = (h, body, note) => `<div class="group"><div class="group-h"><span class="lbl">${h}</span></div>${body}${note ? `<p class="note">${note}</p>` : ''}</div>`;
+const f2 = v => (+v).toFixed(2);
+function statePanel(key) {
+  const st = S[key], font = fontOf(st.src), other = key === 'A' ? 'B' : 'A';
+  const letters = [...S.word].map((c, i) => { if (c === ' ') return ''; const list = variants(font, c);
+    return `<label class="lm-letter"><b>${esc(c)}</b><select data-k="${key}.v.${i}">${list.map((g, j) => `<option${vname(g, j) === st.v[i] ? ' selected' : ''}>${esc(vname(g, j))}</option>`).join('') || '<option>— not drawn —</option>'}</select></label>`; }).join('');
+  const kern = [...S.word].slice(0, -1).map((c, i) => rng(`${key}.kern.${i}`, `${c} ${S.word[i + 1]}`, -80, 80, 1, st.kern[i] || 0)).join('');
+  return grp(key === 'A' ? 'Start state' : 'End state',
+      sel(`${key}.src`, 'Letters from', FONTS.map(f => [f.id, f.name]), st.src)
+      + `<div class="btn-row"><button class="btn ghost sm" data-act="reset.${key}">Reset to these letters</button><button class="btn ghost sm" data-act="copy.${other}.${key}">Copy ${other === 'A' ? 'start' : 'end'}</button></div>`,
+      key === 'A' ? 'Tip: Tightness −1 makes neighbouring stems share one line: the packed opening.' : 'The final logo. The frame is sized so this state lands exactly at the logo width set in Output.')
+    + grp('Stroke & width', rng(`${key}.stroke`, 'Stroke', 1, 80, .5, st.stroke) + rng(`${key}.widthK`, 'Width ×', .3, 3, .01, st.widthK, f2)
+      + rng(`${key}.radius`, 'Corner radius', 0, 120, 1, st.radius) + rng(`${key}.soft`, 'Squareness', .4, 1, .01, st.soft, f2))
+    + grp('Spacing', rng(`${key}.gap`, 'Tightness', -1.6, 4, .01, st.gap, f2) + `<div class="lm-kern">${kern}</div>`, 'Kerning is per pair, in letter units, on top of tightness.')
+    + grp('Letterforms', `<div class="lm-letters">${letters}</div>`, 'Pick any variant per letter; different shapes morph into each other.');
+}
+function motionPanel() {
+  return grp('Logo', `<div class="field"><span class="name">Word</span><input type="text" data-k="word" value="${esc(S.word)}" spellcheck="false"/></div>`)
+    + grp('Timing', rng('dur', 'Morph duration s', .2, 8, .05, S.dur, f2) + rng('holdA', 'Hold on start s', 0, 4, .05, S.holdA, f2) + rng('holdB', 'Hold on end s', 0, 6, .05, S.holdB, f2) + sw('loop', 'Loop preview', S.loop))
+    + grp('Easing', sel('ease', 'Curve', Object.entries(EASES).map(([k, v]) => [k, v[0]]), S.ease)
+      + (S.ease === 'custom' ? `<div class="field"><span class="name">cubic-bezier(x1, y1, x2, y2)</span><div class="lm-bez">${S.bez.map((v, i) => `<input type="number" step=".01" data-k="bez.${i}" value="${v}"/>`).join('')}</div></div>` : '')
+      + rng('stagger', 'Stagger', 0, .8, .01, S.stagger, f2) + sel('order', 'Stagger from', [['center', 'Centre out'], ['left', 'Left to right'], ['right', 'Right to left']], S.order),
+      'Quint or Expo in-out give the smoothest glide. Stagger lets letters start one after another.');
+}
+function outPanel() {
+  return grp('Frame', sel('size', 'Size', [['1920x1080', '1920 × 1080 · slide'], ['3840x2160', '3840 × 2160 · 4K slide'], ['1080x1080', '1080 × 1080'], ['1080x1350', '1080 × 1350'], ['1080x1920', '1080 × 1920']], S.size)
+      + `<div class="lm-cols"><div class="field"><span class="name">Background</span><input type="color" data-k="bg" value="${S.bg}"/></div><div class="field"><span class="name">Logo</span><input type="color" data-k="ink" value="${S.ink}"/></div></div>`
+      + sw('clear', 'Transparent background', S.clear))
+    + grp('Placement', rng('logoW', 'Logo width (end state)', .1, .98, .005, S.logoW, f2) + sel('anchor', 'Anchor', [['left', 'Left margin (like the slide)'], ['centre', 'Centre']], S.anchor)
+      + rng('margin', 'Left margin px', 0, 400, 1, S.margin) + rng('baseY', 'Baseline height', .1, .95, .005, S.baseY, f2), 'Defaults match the reveal slide: orange, 43 px margin, logo across the width.')
+    + grp('Export', sel('fps', 'Frame rate', [[60, '60 fps'], [30, '30 fps'], [25, '25 fps']], S.fps)
+      + sel('fmt', 'Video format', [['auto', 'MP4 if the browser can, else WebM'], ['webm', 'WebM (VP9)']], S.fmt)
+      + `<div class="btn-row"><button class="btn sm" data-act="video">Export video</button><button class="btn ghost sm" data-act="png">PNG sequence</button></div>`
+      + `<div class="btn-row"><button class="btn ghost sm" data-act="frame">This frame as PNG</button></div>`,
+      'Video records in real time (one playthrough). For transparency, use the PNG sequence (or WebM in Chrome). Figma and Keynote both take MP4.');
+}
+function renderPanels() {
+  $('#pA').innerHTML = statePanel('A'); $('#pB').innerHTML = statePanel('B'); $('#pM').innerHTML = motionPanel(); $('#pO').innerHTML = outPanel();
+  if (window.HTY) document.querySelectorAll('.hty-panel input[type=range]').forEach(r => HTY.paintRange(r));
+  $('#tWord').textContent = S.word; $('#tSize').textContent = S.size.replace('x', ' × '); $('#tLen').textContent = total().toFixed(2) + ' s';
+}
+function setPath(path, v) { const ks = path.split('.'); let o = S; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] = o[ks[i]] ?? (/^\d+$/.test(ks[i + 1]) ? [] : {}); o[ks[ks.length - 1]] = v; }
+function changed(rebuild, repanel) { save(); if (rebuild) build(); if (repanel) renderPanels(); $('#tLen').textContent = total().toFixed(2) + ' s'; setTime(Math.min(now, total())); }
+const panel = $('.hty-panel');
+panel.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return;
+  const t = e.target, v = t.type === 'range' || t.type === 'number' || k === 'fps' ? +t.value : t.value;
+  setPath(k, v); const o = panel.querySelector(`[data-o="${k}"]`); if (o) o.textContent = t.type === 'range' && +t.step < .1 ? f2(v) : v;
+  const geo = /^(A|B)\.|^word$/.test(k);
+  if (k === 'word') { $('#tWord').textContent = S.word; }
+  changed(geo, false); });
+panel.addEventListener('change', e => { const k = e.target.dataset.k; if (!k || e.target.tagName !== 'SELECT') return;
+  if (/^(A|B)\.src$/.test(k)) { const key = k[0]; S[key] = { ...freshState(e.target.value, key === 'A' && S[key].gap < 0), v: {}, kern: S[key].kern }; changed(true, true); return; }
+  if (k === 'ease' || k === 'size') { changed(false, true); return; }
+  changed(/^(A|B)\./.test(k), k === 'word'); });
+panel.addEventListener('focusout', e => { if (e.target.dataset.k === 'word') renderPanels(); });
+panel.addEventListener('click', e => {
+  const s = e.target.closest('[data-sw]'); if (s) { const k = s.dataset.sw; S[k] = !S[k]; s.querySelector('.track-sw').classList.toggle('on', S[k]); changed(false, false); return; }
+  const a = e.target.closest('[data-act]'); if (!a) return; const [act, x, y] = a.dataset.act.split('.');
+  if (act === 'reset') { S[x] = freshState(S[x].src, x === 'A'); changed(true, true); }
+  if (act === 'copy') { S[y] = JSON.parse(JSON.stringify(S[x])); changed(true, true); toast(`Copied ${x === 'A' ? 'start' : 'end'} into ${y === 'A' ? 'start' : 'end'}`); }
+  if (act === 'video') exportVideo(); if (act === 'png') exportPNGs(); if (act === 'frame') cv.toBlob(b => download(b, `anemoia-logo_${now.toFixed(2)}s.png`), 'image/png');
+});
+$('#swap').onclick = () => { [S.A, S.B] = [S.B, S.A]; changed(true, true); toast('Start and end swapped'); };
+
+/* ───────── export ───────── */
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+let busy = false;
+function exportVideo() { if (busy) return; busy = true; play(false);
+  const mp4 = S.fmt === 'auto' && !S.clear && MediaRecorder.isTypeSupported('video/mp4;codecs=avc1');
+  const type = mp4 ? 'video/mp4;codecs=avc1' : (MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm');
+  const stream = cv.captureStream(S.fps), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 40e6 }), chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => { busy = false; download(new Blob(chunks, { type }), `anemoia-logo-motion_${S.size}.${mp4 ? 'mp4' : 'webm'}`); toast('Video saved'); };
+  setTime(0); rec.start(); const start = performance.now();
+  const step = ts => { const t = (ts - start) / 1000; if (t >= total() + .05) { setTime(total()); setTimeout(() => rec.stop(), 120); return; } setTime(t); requestAnimationFrame(step); };
+  toast(`Recording ${total().toFixed(1)} s…`); requestAnimationFrame(step); }
+async function exportPNGs() { if (busy) return; if (!window.JSZip) { toast('Zip library did not load'); return; } busy = true; play(false);
+  const zip = new JSZip(), frames = Math.round(total() * S.fps);
+  for (let i = 0; i <= frames; i++) { setTime(i / S.fps); const b = await new Promise(r => cv.toBlob(r, 'image/png')); zip.file(`anemoia_${String(i).padStart(4, '0')}.png`, b);
+    if (i % 15 === 0) { $('#tNow').textContent = `frame ${i} / ${frames}`; await new Promise(r => setTimeout(r)); } }
+  download(await zip.generateAsync({ type: 'blob' }), `anemoia-logo-motion_${S.size}_${S.fps}fps.zip`); busy = false; toast(`${frames + 1} frames saved`); }
+
+/* ───────── go ───────── */
+window.addEventListener('focus', () => { FONTS = readFonts(); build(); renderPanels(); draw(now); });   // picks up edits made in the Type Engine
+if (!FONTS.length) { $('#pA').innerHTML = grp('No letters yet', '', 'Open the Type Engine in this browser first: this page reads the letters it saved.'); }
+else { if (!FONTS.find(f => f.id === S.A.src)) S.A.src = firstId(); if (!FONTS.find(f => f.id === S.B.src)) S.B.src = firstId(); build(); renderPanels(); setTime(total()); }
+</script>
+</body>
+</html>
