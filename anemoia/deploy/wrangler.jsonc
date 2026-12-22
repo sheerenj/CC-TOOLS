@@ -1,0 +1,11 @@
+// Cloudflare Workers (static assets) for the Anemoia brand portal.
+// Workers Builds settings: build command `sh anemoia/deploy/build.sh`,
+// deploy command `npx wrangler deploy --config anemoia/deploy/wrangler.jsonc`.
+{
+  "name": "anemoia-brand",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../dist-anemoia",
+    "not_found_handling": "404-page"
+  }
+}

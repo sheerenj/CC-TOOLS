@@ -1,6 +1,6 @@
 #!/bin/sh
 # Cloudflare Pages build for the Anemoia brand portal.
-# Dashboard settings: build command `sh anemoia/deploy/build.sh`, output directory `dist-anemoia`,
+# Cloudflare Workers Builds: build command `sh anemoia/deploy/build.sh`, deploy command `npx wrangler deploy --config anemoia/deploy/wrangler.jsonc`,
 # build watch paths include `anemoia/*` and `shared/*` (other tools in this repo never trigger a deploy).
 # Keeps the repo layout (anemoia/ next to shared/) so the tools' relative paths keep working.
 set -e
