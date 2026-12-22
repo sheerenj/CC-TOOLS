@@ -2,7 +2,7 @@
 // Workers Builds settings: build command `sh anemoia/deploy/build.sh`,
 // deploy command `npx wrangler deploy --config anemoia/deploy/wrangler.jsonc`.
 {
-  "name": "anemoia-brand",
+  "name": "anemoia",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "../../dist-anemoia",
